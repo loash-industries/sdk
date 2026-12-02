@@ -3,37 +3,59 @@
 [![npm version](https://img.shields.io/npm/v/%40trinaryex%2Fsdk)](https://www.npmjs.com/package/@trinaryex/sdk)
 [![license: MIT](https://img.shields.io/npm/l/%40trinaryex%2Fsdk)](#license)
 
-The official TypeScript trading SDK for
-[**Trinary Exchange**](https://trinary.exchange/), the player-built
-**EVE Frontier marketplace** — a Sui-based order-book market for trading
-items and currency across EVE Frontier trade hubs, built on the
-[Trinary Exchange CLOB Move contracts](https://github.com/loash-industries/trinary-exchange).
-Players and bots read live **EVE Frontier market data** through the
-[Trinary Exchange API](https://docs.trinary.exchange/) and trade by signing
-on-chain transactions with their own wallet or keypair.
+The official TypeScript SDK for building on **EVE Frontier** with the
+Trinary Exchange stack. It covers the player-built marketplace, the
+organizations that trade on it, the shared storage they keep at trade hubs and
+the hauling jobs that move cargo between them. Reads come from live game and
+market data through [Voidwire](https://voidwire.xyz). Writes are Sui
+transactions that you sign with your own wallet or keypair. The SDK never
+holds your key.
+
+| Product | What you can do | Where |
+|---|---|---|
+| **Item markets** ([Trinary Exchange](https://trinary.exchange/)) | Read order books at trade hubs. Place limit and market orders with automatic funding, follow fills, read fee tiers and claim settled proceeds | `client.market` · `client.orders` · `client.account` · `client.balances` |
+| **Coin markets** | Trade currency pairs, usually against CRED: limit, market and swap | `client.coins` |
+| **Organizations** ([Armature](./DESIGN-ARMATURE.md)) | Run an organization and its units: members, boards, proposals and votes, treasury, trading as the organization, its own currency, emergency freeze | `client.orgs` · `client.org(id)` |
+| **Shared storage** | Keep an organization's vault at a storage unit, and grant or revoke access to it | `org.vault` |
+| **Hauling** | Post, accept and deliver escrowed cargo jobs between hubs. Includes the job board, a to-do list and reputation | `client.hauling` |
+| **Map, players and world** | Solar systems, routes, characters and tribes, the item catalogue and crafting recipes | `client.spatial` · `client.routing` · `client.characters` · `client.world` |
+
+Two companion packages cover the rest of the stack:
+
+- **[`@trinaryex/mcp`](./mcp/README.md)** offers this SDK as
+  [MCP](https://modelcontextprotocol.io) tools for AI agents. It returns reads
+  and *unsigned* transactions. It never signs, never submits and stores no
+  credentials, so one hosted server can serve many agents.
+- **[`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace)**
+  shares encrypted data, such as an organization's saved locations, through
+  an access list kept on-chain.
+
+Common uses:
+
+- **Trading bots.** Funding and placing an order is one atomic transaction.
+  The SDK also covers fills, cancels and settled-proceeds claims.
+- **Market analytics.** Discovery feed, order books, spreads, VWAP and
+  paginated history.
+- **Organization tooling.** Every governance action tells you up front whether
+  it will execute now, become a proposal, or be refused.
+- **AI agents and CLIs.** Errors carry stable codes, on-chain aborts are
+  translated into plain text, and the same surface is available over MCP.
 
 - 🛰️ Browse the markets: **<https://trinary.exchange/>**
 - 📚 Full API documentation: **<https://docs.trinary.exchange/>**
 
-Built for exactly the things you'd want to build on an exchange:
-
-- **market analytics** — discovery feed, order books, spreads, VWAP, history streaming
-- **trading bots** — atomic order placement with automatic funding, fills, settled-proceeds claiming, cancels
-- **CLI tools** — everything is plain async TypeScript with typed errors
-- **agentic trading** — stable error codes plus human-readable on-chain abort translation
-
-> **Status: v1.0.0 — released.** The full read and write surface (deposits,
-> withdrawals, orders, cancels, claims) is verified end-to-end against the
-> live gateway and chain: a scripted trading lifecycle with real fills, fees,
-> and settled-proceeds claims, on top of 93 unit tests. Targets **testnet**
-> (the `stillness` world). See [DESIGN.md](./DESIGN.md).
+> **Status: 6.x on Sui testnet.** Reads default to the `stillness` world
+> ([another world](#reading-another-world) takes `tenant`). Every request is
+> checked against the gateway's published contract, in CI and daily against
+> the live gateway ([details](#lock-step-with-the-gateway)). Write paths are
+> exercised on testnet as real players. See [DESIGN.md](./DESIGN.md).
 
 ## Two planes, two auth models
 
 | Plane | Auth | What |
 |---|---|---|
-| **Reads** | API key (`x-api-key`) | discovery, order books, hubs, item balances, order status — billed per-request in compute units |
-| **Writes** | Your Sui signature | create account, deposit, withdraw, place/cancel orders — the API key never moves funds |
+| **Reads** | API key (`x-api-key`) | markets, order books, hubs, balances, orders, organizations, hauling jobs, the map and players. Billed per request in compute units |
+| **Writes** | Your Sui signature | trading, organization governance, shared storage, hauling. The API key never moves funds |
 
 One deliberate exception: **currency (CRED) balances are fullnode reads**, not
 API reads — order funding math needs head-current values.
@@ -454,13 +476,19 @@ delay is zero. `org.governance.read()` returns those configs.
 
 | Group | Methods |
 |---|---|
-| `governance` | `read` · `resolve` · `paths` · `run` · `runBatch` · `runComposite` · `canComposite` · `vote` · `execute` · `tryExpire` · `proposals` |
+| `governance` | `read` · `resolve` · `paths` · `run` · `runBatch` · `runComposite` · `canComposite` · `proposals` · `proposal` · `vote` · `execute` · `expired` · `deleteExpired` · `deleteExhaustedFrame` |
 | `members` | `add` · `remove` · `setBoard` |
 | `metadata` | `update` |
-| `types` | `enable` · `updateConfig` · `enableComposite` · `enableSendCoin` · `enableTrading` |
-| `treasury` | `balances` · `balance` · `itemBalance` · `deposit` · `send` · `sendToOrg` |
-| `orders` | `ensureAccount` · `limit` · `cancel` · `buyFromTreasury` · `sellFromDaoVault` · `sweepCoin` · `sweepItems` · `sweepAll` |
-| `vault` | `atHub` · `resolve` · `info` · `balance` · `init` · `deposit` · `withdraw` · `grant` · `revoke` · `deinit` |
+| `types` | `enable` · `disable` · `updateConfig` · `enableComposite` · `enableSendCoin` · `enableSendCoinToOrg` · `enableSendSmallPayment` · `enableTrading` |
+| `capabilities` | `list` · `enableBypass` · `disableBypass` |
+| `treasury` | `balances` · `balance` · `deposit` · `claim` · `send` · `sendSmall` · `sendToOrg` |
+| `orders` | `ensureAccount` · `deposit` · `limit` · `market` · `cancel` · `buyFromTreasury` · `sellFromVault` · `enableCoinPair` · `limitCoin` · `cancelCoin` · `createPool` · `sweepCoin` · `sweepItems` · `sweepAll` |
+| `vault` (shared storage) | `atHub` · `resolve` · `info` · `balance` · `init` · `deposit` · `withdraw` · `grant` · `revoke` · `rekey` · `deinit` |
+| `currency` | `enable` · `adopt` · `mint` · `mintAllowance` · `configureAllowance` · `mintWithAllowance` · `burn` · `returnCap` |
+| `units` | `create` · `pause` · `unpause` · `transferCap` · `reclaimCap` · `spinOut` · `spawnSuccessor` · `transferAssets` · `destroy` |
+| `freeze` | `read` · `freezeType` · `unfreezeType` · `unfreeze` · `setMaxDuration` · `updateExempt` · `transferAdmin` |
+| `entries` (encrypted, member-gated) | `list` · `publish` · `update` · `edit` · `rotateEpoch` · `remove` |
+| `upgrade` | `propose` |
 
 Four things worth knowing before you call them:
 
@@ -631,8 +659,15 @@ contracts, so a renamed or deleted constant fails `npm run tscheck`.
   Trinary Exchange trading API
 - [Trinary Exchange CLOB contracts](https://github.com/loash-industries/trinary-exchange)
   — the Sui Move order-book contracts this SDK talks to
+- [Voidwire](https://voidwire.xyz) — the metered EVE Frontier data API the
+  SDK reads through by default; create keys and buy credits there
 - [`@trinaryex/sdk` on npm](https://www.npmjs.com/package/@trinaryex/sdk)
-- [Design notes](./DESIGN.md) — architecture, scope, and verification history
+- [`@trinaryex/mcp`](./mcp/README.md) — the same surface as MCP tools for AI agents
+- [`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace) —
+  encrypted data shared through on-chain access lists
+- Design notes: [DESIGN.md](./DESIGN.md) (architecture, scope, verification
+  history) · [DESIGN-ARMATURE.md](./DESIGN-ARMATURE.md) (organizations) ·
+  [DESIGN-COINS.md](./DESIGN-COINS.md) (coin markets)
 
 ## License
 

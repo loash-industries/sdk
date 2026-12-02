@@ -1,7 +1,7 @@
 {
   "name": "@trinaryex/sdk",
   "version": "5.0.0",
-  "description": "Trading SDK for Trinary Exchange — market data, order books, and on-chain trading (Sui) for bots, analytics tools, and CLIs.",
+  "description": "TypeScript SDK for EVE Frontier on the Trinary Exchange stack: item and coin markets, Armature organizations and shared storage, hauling, and map/player data, with on-chain (Sui) transactions you sign yourself.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -119,7 +119,12 @@
     "marketplace",
     "market-data",
     "trading-bot",
-    "clob"
+    "clob",
+    "armature",
+    "dao",
+    "governance",
+    "hauling",
+    "eve-frontier-sdk"
   ],
   "homepage": "https://docs.trinary.exchange",
   "sideEffects": false,
