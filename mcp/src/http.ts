@@ -5,6 +5,7 @@ import { createContext } from './context.js'
 import type { ServerConfig } from './env.js'
 import { log, tenantLabel } from './logging.js'
 import { createServer } from './server.js'
+import { parseToolsets } from './toolsets.js'
 import { packageVersion } from './version.js'
 
 /** In-flight calls per tenant. Fairness against noisy neighbours, not security. */
@@ -99,6 +100,16 @@ export function createApp(config: ServerConfig): Express {
       return
     }
 
+    const toolsets = parseToolsets(req.query['toolsets'])
+    if (!toolsets.ok) {
+      res.status(400).json({
+        jsonrpc: '2.0',
+        error: { code: -32602, message: toolsets.error },
+        id: null,
+      })
+      return
+    }
+
     const label = tenantLabel(apiKey)
     if (!acquire(label, config.maxConcurrencyPerKey)) {
       res.status(429).json({
@@ -118,7 +129,7 @@ export function createApp(config: ServerConfig): Express {
       sessionIdGenerator: undefined,
     })
     const server = createServer(
-      createContext(apiKey, config, undefined, tenant),
+      createContext(apiKey, config, undefined, tenant, toolsets.names),
     )
 
     res.on('close', () => {

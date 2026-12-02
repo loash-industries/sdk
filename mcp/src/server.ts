@@ -1,9 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { TriexClientError, TriexError } from '@trinaryex/sdk'
 import type { RequestContext } from './context.js'
-import { preparedOutputShape } from './prepare.js'
+import { preparedOutputListedShape } from './prepare.js'
 import { fail } from './result.js'
+import { metaTools } from './discovery.js'
 import { toolsForMode } from './registry.js'
+import { selectTools } from './toolsets.js'
+import type { ToolDef } from './tools/types.js'
 import { packageVersion } from './version.js'
 
 /**
@@ -32,7 +35,22 @@ export function createServer(ctx: RequestContext): McpServer {
     version: packageVersion(),
   })
 
-  for (const tool of toolsForMode(ctx.config.mode)) {
+  // Everything this request may run (prepare tools only off a read-only
+  // server), and the part of it the request's toolsets list.
+  const reachable = toolsForMode(ctx.config.mode)
+  const listed = selectTools(reachable, ctx.toolsets, ctx.config.mode)
+  const listedNames = new Set(listed.map((t) => t.name))
+
+  const run = async (tool: ToolDef, args: any) => {
+    try {
+      assertTenant(ctx, args)
+      return await tool.handler(ctx, args)
+    } catch (e) {
+      return fail(e)
+    }
+  }
+
+  for (const tool of listed) {
     server.registerTool(
       tool.name,
       {
@@ -42,7 +60,7 @@ export function createServer(ctx: RequestContext): McpServer {
         // Prepare tools share one envelope, so they declare it; read tools
         // return structuredContent without a declared schema.
         ...(tool.kind === 'prepare'
-          ? { outputSchema: preparedOutputShape }
+          ? { outputSchema: preparedOutputListedShape }
           : {}),
         annotations: {
           title: tool.title,
@@ -53,14 +71,26 @@ export function createServer(ctx: RequestContext): McpServer {
           openWorldHint: true,
         },
       },
-      async (args: any) => {
-        try {
-          assertTenant(ctx, args)
-          return (await tool.handler(ctx, args)) as any
-        } catch (e) {
-          return fail(e) as any
-        }
+      (args: any) => run(tool, args) as any,
+    )
+  }
+
+  // Always listed, whatever the toolsets: they are how an agent reaches the
+  // tools its toolsets left out.
+  for (const meta of metaTools(reachable, listedNames, run)) {
+    server.registerTool(
+      meta.name,
+      {
+        title: meta.title,
+        description: meta.description,
+        inputSchema: meta.inputShape,
+        annotations: {
+          title: meta.title,
+          readOnlyHint: true,
+          openWorldHint: meta.name === 'call_tool',
+        },
       },
+      (args: any) => meta.handler(args) as any,
     )
   }
 

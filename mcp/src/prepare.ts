@@ -202,3 +202,27 @@ export const preparedOutputShape = {
   code: z.string().nullable().optional(),
   detail: z.unknown().optional(),
 }
+
+/**
+ * The `outputSchema` prepare tools advertise in `tools/list`: the envelope's
+ * top-level fields with their nested parts left open.
+ *
+ * Every prepare tool returns the same envelope, so declaring the full schema
+ * on each repeated it about 130 times, close to half of a full `tools/list`.
+ * This keeps what a client validates against (every field, its type, and
+ * `prepared` required) and leaves the nested detail to `preparedOutputShape`,
+ * which tests hold every tool's output to and the server publishes once as a
+ * resource.
+ */
+export const preparedOutputListedShape = {
+  prepared: z.boolean(),
+  txKindBytes: z.string().optional(),
+  sender: z.string().optional(),
+  intent: z.looseObject({}).optional(),
+  pinnedObjects: z.array(z.looseObject({})).optional(),
+  builtAtMs: z.number().optional(),
+  notes: z.array(z.string()).optional(),
+  reason: z.string().optional(),
+  code: z.string().nullable().optional(),
+  detail: z.unknown().optional(),
+}
