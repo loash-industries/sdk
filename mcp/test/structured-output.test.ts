@@ -1,8 +1,10 @@
 import { jest } from '@jest/globals'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { z } from 'zod'
 import { createContext } from '../src/context.js'
 import { loadConfig } from '../src/env.js'
+import { preparedOutputShape } from '../src/prepare.js'
 import { ok } from '../src/result.js'
 import { createServer } from '../src/server.js'
 
@@ -19,7 +21,7 @@ const config = loadConfig({
 } as NodeJS.ProcessEnv)
 
 async function connect(sui: any = {}) {
-  const ctx = createContext('tenant-key', config, sui)
+  const ctx = createContext('tenant-key', config, sui, undefined, ['all'])
   const server = createServer(ctx)
   const [a, b] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'test', version: '0' })
@@ -217,5 +219,9 @@ describe('structured tool output', () => {
       intent: { action: 'hauling_cancel' },
     })
     expect(typeof res.structuredContent.txKindBytes).toBe('string')
+    // tools/list advertises a compact schema; the full one still holds.
+    expect(
+      z.object(preparedOutputShape).safeParse(res.structuredContent).success,
+    ).toBe(true)
   })
 })

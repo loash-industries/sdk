@@ -4,6 +4,7 @@ import { ReadOnlyAclClient } from '@trinaryex/keyspace'
 import { ReadOnlyClient, resolveGateway, TriexClient } from '@trinaryex/sdk'
 import { captureExecutor } from './capture.js'
 import type { ServerConfig } from './env.js'
+import type { ToolsetName } from './toolsets.js'
 
 /**
  * Per-request state. Constructed fresh for every MCP call and discarded when
@@ -21,6 +22,11 @@ export interface RequestContext {
    * on every indexer read; undefined leaves the gateway's default (stillness).
    */
   readonly tenant?: string
+  /**
+   * The toolsets this request lists, from `POST /mcp?toolsets=`. Absent
+   * means `starter`. Tools outside them stay reachable through `call_tool`.
+   */
+  readonly toolsets: readonly ToolsetName[]
   /**
    * A read client bound to this caller's key. It carries the shared fullnode
    * client too, because `coins.*` reads (books, fees, quotes, account state)
@@ -75,6 +81,7 @@ export function createContext(
   config: ServerConfig,
   suiClientOverride?: ClientWithCoreApi,
   tenant?: string,
+  toolsets: readonly ToolsetName[] = ['starter'],
 ): RequestContext {
   const scope = tenant === undefined ? {} : { tenant }
   // Resolved once and passed to every client, so the trading and Keyspace
@@ -85,6 +92,7 @@ export function createContext(
     apiKey,
     config,
     ...scope,
+    toolsets,
     suiClient: sui,
     keyspaceClient: () =>
       new ReadOnlyAclClient({

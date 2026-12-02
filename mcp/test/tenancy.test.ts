@@ -210,8 +210,9 @@ describe('world scoping (?tenant=)', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   })
 
+  // These calls exercise tenancy, not toolsets: list every tool.
   const call = (query: string, name: string, args: object) =>
-    fetch(`${base}/mcp${query}`, {
+    fetch(`${base}/mcp${query ? `${query}&` : '?'}toolsets=all`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
