@@ -154,7 +154,7 @@ export const prepareTools: ToolDef[] = [
     name: 'prepare_account_create_shared',
     title: 'Prepare: shared trading account for an agent',
     description:
-      'Build the owner side of delegating trading to an agent: one transaction that creates a NEW shared trading account owned by the sender, sends `trader` a TradeCap (and a DepositCap if asked), funds it with initialDeposit CRED, and registers it. The TradeCap cannot withdraw, but the agent can lose what the account holds, so the deposit is the exposure. Revoke with prepare_revoke_account_cap + tradingAccountId. Read the new ids from the executed transaction’s created objects.' +
+      'Build the owner side of delegating trading to an agent: a NEW shared trading account owned by the sender, a TradeCap for `trader` (and a DepositCap if asked), funded with initialDeposit CRED and registered. The TradeCap cannot withdraw, but the agent can lose what the account holds. The new ids are in the executed transaction’s created objects.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.createShared',

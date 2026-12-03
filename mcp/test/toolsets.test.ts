@@ -257,9 +257,12 @@ describe('token budgets', () => {
   const BUDGETS: Partial<Record<ToolsetName, number>> = {
     starter: 4_200,
     markets: 8_000,
-    'markets:write': 15_500,
+    // +200 / +150: the optional tradingAccountId / tradeCapId / depositCapId
+    // inputs that let an agent trade a shared account by TradeCap, and
+    // prepare_account_create_shared (the conventions live in the instructions).
+    'markets:write': 15_700,
     coins: 3_500,
-    'coins:write': 10_000,
+    'coins:write': 10_150,
     hauling: 4_000,
     'hauling:write': 8_500,
     map: 4_800,
