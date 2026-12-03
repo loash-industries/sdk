@@ -138,7 +138,7 @@ These reads state their compute-unit cost in their descriptions — from 20 CU f
 
 **Spatial (star map)** — `spatial_system`, `spatial_systems`, `spatial_nearby_systems`, `spatial_systems_near_coordinates`, `spatial_autocomplete_systems`, `spatial_stats`. Where solar systems are and what is near what — no account, hub or signer needed. Coordinates are metres and distances light years, both as decimal strings: the values exceed 2^53.
 
-**Prepare** — `prepare_create_account`, `prepare_register_account`, `prepare_mint_account_cap`, `prepare_revoke_account_cap`, `prepare_deposit_currency`, `prepare_deposit_items`, `prepare_withdraw_currency`, `prepare_withdraw_items`, `prepare_claim_settled`, `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_order`, `prepare_cancel_many_orders`, `prepare_cancel_all_orders`, `prepare_modify_order`, `prepare_create_pool`, `prepare_claim_operator_share`.
+**Prepare** — `prepare_create_account`, `prepare_account_create_shared`, `prepare_register_account`, `prepare_mint_account_cap`, `prepare_revoke_account_cap`, `prepare_deposit_currency`, `prepare_deposit_items`, `prepare_withdraw_currency`, `prepare_withdraw_items`, `prepare_claim_settled`, `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_order`, `prepare_cancel_many_orders`, `prepare_cancel_all_orders`, `prepare_modify_order`, `prepare_create_pool`, `prepare_claim_operator_share`.
 
 **Coin markets** — currency-pair pools (`triex::pool::Pool<Base, Quote>`), the coin counterpart of the item markets above. A pool is named by `poolId`, or by `baseCoinType` (+ `quoteCoinType`, default CRED); start from `coins_list`, which turns a symbol into both.
 
@@ -170,6 +170,16 @@ Coin units differ from item units: every amount is **raw base units of its coin*
 - *Agent seats* — `org_agent_seat_status`, `prepare_org_agent_seat_create`, `prepare_org_agent_seat_configure`, `prepare_org_agent_seat_fund`, `prepare_org_agent_seat_pause`, `prepare_org_agent_seat_resume`, `prepare_org_agent_seat_reclaim`. A seat is a child unit that gives an agent a budget and gives the parent a kill switch. `create` is signed by the parent board and may come back `proposed`. `configure` is signed by the guardian, the seat's only member at that point. It executes or is refused, and never proposes. The agent then trades through the ordinary `prepare_org_*` trading tools with `seat` set to the seat. Nothing funds the seat on a schedule, so call `prepare_org_agent_seat_fund` yourself or from a keeper.
 
 `seat` and `unitId` are different things. `seat` is the unit you act *through*, meaning whose board votes. `unitId` is the unit you act *on*. A parent's board can target a child it does not sit on, and the action then routes through the parent's `SubOUControl`. Every governance write also takes `metadataIpfs`, which is recorded on the proposal.
+
+### Delegating trading to an agent
+
+An owner can let an agent trade without letting it withdraw:
+
+1. The **owner** calls `prepare_account_create_shared` with `sender` = their address and `trader` = the agent's address (optionally `initialDeposit`, `depositCap`). The bytes create a **new** trading account, mint a TradeCap to the agent, register the account and share it. Read the account and cap ids from the executed transaction's created objects.
+2. The **agent** calls the trading prepare tools — `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_*`, `prepare_modify_order`, `prepare_claim_settled` and their `prepare_coin_*` counterparts — with `sender` = its own address plus `tradingAccountId` and `tradeCapId`. The bytes prove with `trading_account::generate_proof_as_trader`; nothing is deposited unless `depositCapId` is passed, so a bid the account cannot cover is refused.
+3. The **owner** passes `tradingAccountId` to `prepare_deposit_currency`, `prepare_withdraw_currency`, `prepare_revoke_account_cap` (and the other account tools) to fund, withdraw from or cut off the shared account.
+
+A TradeCap **cannot withdraw**: `trading_account::withdraw*` require the owner's signature (`EInvalidOwner`) or a WithdrawCap, and the trader-mode SDK refuses withdrawals before building. It **can lose value**, though — bad trades, fees, or trades against an account the agent's operator controls — so the deposit is the exposure. Revoke with `prepare_revoke_account_cap`. An existing wallet-owned account cannot be converted (Sui shares an object only in the transaction that creates it), and shared-object transactions go through consensus, so they are a little slower. See the SDK README's "Delegating trading to an agent" for the details.
 
 ### Governance actions have three outcomes, not one
 

@@ -1185,3 +1185,106 @@ test('CoinBalancesBcs round-trips', () => {
   }).toBytes()
   expect(CoinBalancesBcs.parse(b)).toEqual({ base: '1', quote: '2', cred: '3' })
 })
+
+describe('coins in trader mode (TradeCap on a shared account)', () => {
+  const AGENT = '0x' + 'a9'.repeat(32)
+  const SHARED = '0x' + 'b2'.repeat(32)
+  const TRADE_CAP = '0x' + 'ca'.repeat(32)
+  const DEPOSIT_CAP = '0x' + 'cd'.repeat(32)
+
+  function agent(sui: any, executor: any, depositCapId?: string) {
+    return new TriexClient({
+      suiClient: sui,
+      apiKey: 'k',
+      indexerUrl: 'https://api.example.test',
+      gateway: 'triex' as const,
+      address: AGENT,
+      executor,
+      trader: {
+        tradingAccountId: SHARED,
+        tradeCapId: TRADE_CAP,
+        ...(depositCapId ? { depositCapId } : {}),
+      },
+    })
+  }
+
+  it('limit: a covered bid places on the shared account with a trader proof', async () => {
+    const sui = fakeSuiClient(accountHolding(10n ** 12n))
+    const { executor, captured } = captureExecutor()
+    await agent(sui, executor).coins.limit({
+      ...POOL_SEL,
+      side: 'buy',
+      price: 2_500_000_000n,
+      quantity: 4_000_000_000n,
+    })
+    const tx = captured.tx!
+    expect(commandNames(tx)).toEqual([
+      'trading_account::generate_proof_as_trader',
+      'pool::place_limit_order',
+    ])
+    expect(
+      moveCallArgs(tx, 'trading_account::generate_proof_as_trader'),
+    ).toEqual([SHARED, TRADE_CAP])
+    expect(moveCallArgs(tx, 'pool::place_limit_order')[2]).toBe(SHARED)
+  })
+
+  it('limit: an uncovered bid without a DepositCap fails before executing', async () => {
+    const sui = fakeSuiClient(accountHolding(0n))
+    const { executor } = captureExecutor()
+    await expect(
+      agent(sui, executor).coins.limit({
+        ...POOL_SEL,
+        side: 'buy',
+        price: 2_500_000_000n,
+        quantity: 4_000_000_000n,
+      }),
+    ).rejects.toMatchObject({ code: TriexError.InsufficientBalance })
+    expect(executor).not.toHaveBeenCalled()
+  })
+
+  it('market sell: a DepositCap tops the base up from the agent wallet', async () => {
+    const sui = fakeSuiClient({
+      ...accountHolding(0n),
+      listCoins: () => coinPage([10n ** 12n]),
+    })
+    const { executor, captured } = captureExecutor()
+    await agent(sui, executor, DEPOSIT_CAP).coins.market({
+      ...POOL_SEL,
+      side: 'sell',
+      quantity: 1_000_000_000n,
+    })
+    const tx = captured.tx!
+    expect(commandNames(tx)).toEqual([
+      'SplitCoins',
+      'trading_account::deposit_with_cap',
+      'trading_account::generate_proof_as_trader',
+      'pool::place_market_order',
+    ])
+    expect(
+      moveCall(tx, 'trading_account::deposit_with_cap').typeArguments,
+    ).toEqual([BASE])
+  })
+
+  it('cancel and claimSettled use the trader proof and never withdraw', async () => {
+    const a = captureExecutor()
+    await agent(fakeSuiClient(accountHolding(0n)), a.executor).coins.cancel({
+      ...POOL_SEL,
+      orderId: 3n,
+    })
+    expect(commandNames(a.captured.tx!)).toEqual([
+      'trading_account::generate_proof_as_trader',
+      'pool::cancel_order',
+    ])
+
+    const b = captureExecutor()
+    await agent(
+      fakeSuiClient(accountHolding(0n)),
+      b.executor,
+    ).coins.claimSettled({ pools: [POOL_SEL] })
+    const names = commandNames(b.captured.tx!)
+    expect(names[0]).toBe('trading_account::generate_proof_as_trader')
+    expect(names.some((n) => n.startsWith('trading_account::withdraw'))).toBe(
+      false,
+    )
+  })
+})

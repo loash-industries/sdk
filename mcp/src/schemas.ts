@@ -52,6 +52,31 @@ export const senderShape = {
   ),
 }
 
+/**
+ * Operate a SHARED trading account (prepare_account_create_shared) as its
+ * owner, instead of the sender's wallet-owned one. The server instructions
+ * explain shared accounts once; these descriptions stay short.
+ */
+export const accountTargetShape = {
+  tradingAccountId: objectId
+    .optional()
+    .describe('Shared account you own (default: yours).'),
+}
+
+/**
+ * Trade a shared account: as its owner (`tradingAccountId` alone), or as an
+ * agent holding a TradeCap on it (`tradingAccountId` + `tradeCapId`).
+ */
+export const traderShape = {
+  tradingAccountId: objectId
+    .optional()
+    .describe('Shared account to trade (default: yours).'),
+  tradeCapId: objectId
+    .optional()
+    .describe('Your TradeCap on it (trader mode).'),
+  depositCapId: objectId.optional().describe('Your DepositCap on it.'),
+}
+
 export const hubAssetShape = {
   storageUnitId: objectId.describe('Trade hub / storage unit object id.'),
   assetId: z.string().describe('EVE Frontier item asset id, e.g. "70810".'),

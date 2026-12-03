@@ -11,10 +11,10 @@ import { GTC_EXPIRE } from '../money'
 import { getWalletCurrencyBalance } from '../onchain'
 import type { IndexerClient } from '../queries'
 import {
-  generateProofAsOwner,
   withdrawAllCoin,
   withdrawCoin,
   depositCoin,
+  depositCoinWithCap,
 } from '../transactions'
 import type { TriexClient } from '../TriexClient'
 import type { PackageIds, TxResult } from '../types'
@@ -443,8 +443,10 @@ export class CoinsApi extends CoinsReadApi {
 
   /**
    * Deposit any coin from the wallet into the trading account (created in
-   * the same PTB when missing). SUI is split from the gas coin.
-   * @throws `ValidationFailed` (non-positive amount); `AddressRequired` |
+   * the same PTB when missing). SUI is split from the gas coin. In trader
+   * mode it needs `trader.depositCapId` (`deposit_with_cap`).
+   * @throws `ValidationFailed` (non-positive amount); `TraderNotPermitted`
+   *   in trader mode without a DepositCap; `AddressRequired` |
    *   `ExecutorRequired`; `InsufficientBalance`; `TransactionFailed`.
    */
   async deposit(params: CoinDepositParams): Promise<TxResult> {
@@ -456,6 +458,10 @@ export class CoinsApi extends CoinsReadApi {
     }
     const owner = this.c.requireAddress()
     this.c.requireExecutor()
+    const trader = this.c.traderConfig()
+    if (trader && !trader.depositCapId) {
+      this.c.refuseInTraderMode('Depositing without a DepositCap')
+    }
     const coinType = normalizeType(params.coinType)
     const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
     const coin = await prepareCoinInput(
@@ -465,16 +471,28 @@ export class CoinsApi extends CoinsReadApi {
       coinType,
       params.amount,
     )
-    depositCoin(tx, this.c.ids, bm, coin, coinType)
+    if (trader?.depositCapId) {
+      depositCoinWithCap(
+        tx,
+        this.c.ids,
+        bm,
+        tx.object(trader.depositCapId),
+        coin,
+        coinType,
+      )
+    } else {
+      depositCoin(tx, this.c.ids, bm, coin, coinType)
+    }
     return this.c.finishBmTx(tx, bm, existingBmId, owner)
   }
 
   /**
    * Withdraw any coin from the trading account to the wallet (default: all).
-   * @throws `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
+   * @throws `TraderNotPermitted` in trader mode; `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
    *   `TransactionFailed` (e.g. amount above the balance).
    */
   async withdraw(params: CoinWithdrawParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Withdrawing')
     const owner = this.c.requireAddress()
     const accountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -520,18 +538,12 @@ export class CoinsApi extends CoinsReadApi {
       )
     }
 
-    const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
-    await depositCoinDeficit(
-      this.c.suiClient,
-      tx,
-      this.c.ids,
-      bm,
-      existingBmId,
+    const { tx, bm, existingBmId } = await this.fundingTx(
       owner,
       isBid ? pool.quoteCoinType : pool.baseCoinType,
       isBid ? (quoteDeposit as bigint) : params.quantity,
     )
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeCoinLimitOrder(tx, this.c.ids, {
       ...pool,
       account: bm,
@@ -590,18 +602,12 @@ export class CoinsApi extends CoinsReadApi {
       }
     }
 
-    const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
-    await depositCoinDeficit(
-      this.c.suiClient,
-      tx,
-      this.c.ids,
-      bm,
-      existingBmId,
+    const { tx, bm, existingBmId } = await this.fundingTx(
       owner,
       isBid ? pool.quoteCoinType : pool.baseCoinType,
       target,
     )
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeCoinMarketOrder(tx, this.c.ids, {
       ...pool,
       account: bm,
@@ -753,6 +759,9 @@ export class CoinsApi extends CoinsReadApi {
         'Pass at least one pool to claim from.',
       )
     }
+    if (params.withdrawCoinTypes?.length) {
+      this.c.refuseInTraderMode('Sweeping claimed coins to the wallet')
+    }
     const owner = this.c.requireAddress()
     const accountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -762,7 +771,7 @@ export class CoinsApi extends CoinsReadApi {
 
     const tx = new Transaction()
     const account = tx.object(accountId)
-    const proof = generateProofAsOwner(tx, this.c.ids, account)[0]
+    const proof = this.c.tradeProof(tx, account)
     for (const pool of pools) {
       withdrawSettledCoinAmounts(tx, this.c.ids, { ...pool, account, proof })
       // Fold the pool's maker-fee credits into the account's fee tier.
@@ -822,6 +831,39 @@ export class CoinsApi extends CoinsReadApi {
 
   // ─── internals ─────────────────────────────────────────────────────────────
 
+  /**
+   * Start an order PTB with the account holding at least `target` of
+   * `coinType`: the deficit comes from the wallet (owner), or — in trader
+   * mode — from `deposit_with_cap` when a DepositCap is configured, else an
+   * `InsufficientBalance` error.
+   */
+  private async fundingTx(
+    owner: string,
+    coinType: string,
+    target: bigint,
+  ): Promise<{
+    tx: Transaction
+    bm: TransactionObjectArgument
+    existingBmId: string | null
+  }> {
+    const begun = await this.c.beginBmTx(owner)
+    if (this.c.traderConfig()) {
+      await this.c.fundTraderDeficit(begun.tx, begun.bm, coinType, target)
+    } else {
+      await depositCoinDeficit(
+        this.c.suiClient,
+        begun.tx,
+        this.c.ids,
+        begun.bm,
+        begun.existingBmId,
+        owner,
+        coinType,
+        target,
+      )
+    }
+    return begun
+  }
+
   /** Cancels/modifies/claims need an EXISTING account and a resolved pool. */
   private async withAccountTx(
     selector: CoinPoolSelector,
@@ -838,7 +880,7 @@ export class CoinsApi extends CoinsReadApi {
     const pool = await this.resolvePool(selector)
     const tx = new Transaction()
     const account = tx.object(accountId)
-    const proof = generateProofAsOwner(tx, this.c.ids, account)[0]
+    const proof = this.c.tradeProof(tx, account)
     build(tx, pool, account, proof)
     return toTxResult(await executeAndNormalize(executor, tx))
   }

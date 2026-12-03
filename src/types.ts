@@ -252,6 +252,41 @@ export interface TriexClientConfig {
   network?: TriexNetwork
   /** Per-field overrides of the network's baked-in package IDs. */
   packageIds?: Partial<PackageIds>
+  /**
+   * The trading account this client operates, as its OWNER — typically a
+   * shared account made with `account.createShared()`. Omitted, the client
+   * finds the address's wallet-owned account on-chain (and creates one on
+   * the first deposit or order). A shared account is never picked up
+   * implicitly, so name it here to deposit into, withdraw from, trade or
+   * revoke caps on it.
+   */
+  tradingAccountId?: string
+  /**
+   * Trade someone else's SHARED trading account with a TradeCap held by this
+   * client's `address` (an agent's wallet). Orders, cancels, modifies and
+   * claims build `generate_proof_as_trader` proofs; withdrawals, cap minting
+   * and revocation, registration and item deposits are refused with
+   * `TraderNotPermitted` before anything is built. See {@link TraderConfig}.
+   */
+  trader?: TraderConfig
+}
+
+/**
+ * Trader mode: this client's `address` holds a TradeCap (and optionally a
+ * DepositCap) on a shared trading account someone else owns.
+ */
+export interface TraderConfig {
+  /** The shared trading account the caps are for. */
+  tradingAccountId: string
+  /** TradeCap object id, owned by the client's `address`. */
+  tradeCapId: string
+  /**
+   * DepositCap object id, owned by the client's `address`. With it, a bid the
+   * account cannot cover is topped up from THIS wallet via `deposit_with_cap`
+   * (coins only — items cannot be deposited by a trader). Without it, such an
+   * order fails with `InsufficientBalance` before anything is built.
+   */
+  depositCapId?: string
 }
 
 export interface ReadOnlyClientConfig {
@@ -794,6 +829,34 @@ export interface MintCapResult extends TxResult {
 export interface RevokeCapParams {
   /** Id of a Trade/Deposit/WithdrawCap on the account's allow-list. */
   capId: string
+}
+
+export interface CreateSharedAccountParams {
+  /**
+   * Address that receives the TradeCap — the agent's wallet. It can then
+   * place, modify and cancel orders and claim settled proceeds on the new
+   * account, but never withdraw.
+   */
+  trader: string
+  /**
+   * Also mint a DepositCap for `trader`, so it can top the account up from
+   * its own wallet. Default false: only the owner funds the account.
+   */
+  depositCap?: boolean
+  /**
+   * CRED (base units) to deposit from the owner's wallet in the same
+   * transaction. What the account holds is what the agent can lose.
+   */
+  initialDeposit?: bigint
+}
+
+export interface CreateSharedAccountResult extends TxResult {
+  /** The new shared account's id (null when the executor surfaced no objects). */
+  tradingAccountId: string | null
+  /** The TradeCap sent to `trader`. */
+  tradeCapId: string | null
+  /** The DepositCap sent to `trader`, when one was requested. */
+  depositCapId: string | null
 }
 
 /** Capabilities around one address's trading account. */
