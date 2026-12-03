@@ -10,7 +10,7 @@ export const SERVER_INSTRUCTIONS = `Trinary Exchange for EVE Frontier: item and 
 
 Tools
 - Only the toolsets named in the URL (?toolsets=) are listed; the default is "starter". find_tools searches every tool, describe_tool gives one tool's input schema, and call_tool runs any tool by name. explain_abort translates a failed transaction's Move abort.
-- Prompts give step-by-step plans for common jobs (trade-an-item, act-for-an-organization, haul-cargo). Resources hold reference data: the full prepared-transaction schema, the toolsets, the Move abort catalog.
+- Prompts give step-by-step plans for common jobs (trade-an-item, act-for-an-organization, haul-cargo, delegate-trading-to-agent, set-up-agent-seat). Resources hold reference data: the full prepared-transaction schema, the toolsets, the Move abort catalog.
 - Read tools look things up. prepare_* tools build an UNSIGNED transaction and submit nothing: this server never holds a key.
 
 Prepared transactions
