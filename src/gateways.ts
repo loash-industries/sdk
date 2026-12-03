@@ -56,18 +56,37 @@ function sameOrigin(a: string, b: string): boolean {
 const VOIDWIRE_GROUPS: readonly (readonly [RegExp, string])[] = [
   [/^\/v1\/(orgs|players)\/[^/]+\/agreements(\/|$)/, 'hauling'],
   [/^\/v1\/players\/[^/]+\/(accessible-keyspaces|orgs)$/, 'orgs'],
+  [/^\/v1\/players$/, 'characters'],
   [/^\/v1\/hubs\/[^/]+\/items\/[^/]+\/orderbook$/, 'trading'],
   [/^\/v1\/agreements(\/|$)/, 'hauling'],
   [/^\/v1\/(assemblies|collections|hubs|inventory|items)(\/|$)/, 'hubs'],
   [/^\/v1\/characters(\/|$)/, 'characters'],
   [
-    /^\/v1\/(coins|display-prices|fills|pools|trades|trading-accounts)(\/|$)/,
+    /^\/v1\/(coin-pools|coins|display-prices|fills|pools|trades|trading-accounts)(\/|$)/,
     'trading',
   ],
-  [/^\/v1\/(discovery|search|stats)(\/|$)/, 'explore'],
+  [/^\/v1\/(discovery|leaderboard|search|stats)(\/|$)/, 'explore'],
   [/^\/v1\/orgs(\/|$)/, 'orgs'],
   [/^\/v1\/(routing|solar-systems|spatial)(\/|$)/, 'map'],
   [/^\/v1\/world(\/|$)/, 'world'],
+]
+
+/**
+ * Reads only Voidwire serves. The Trinary Exchange gateway does not publish
+ * these (the leaderboards are internal there; the rest were never routed), so
+ * on `gateway: 'triex'` they fail fast with `NotOnGateway` instead of a 404.
+ * `test/gateway.test.ts` checks that every listed path really is absent from
+ * the Trinary Exchange contract, so a route it starts serving shows up there.
+ */
+const VOIDWIRE_ONLY: readonly RegExp[] = [
+  /^\/v1\/leaderboard(\/hubs)?$/,
+  /^\/v1\/players$/,
+  /^\/v1\/hubs\/[^/]+\/top-items$/,
+  /^\/v1\/world\/items\/[^/]+\/variants$/,
+  /^\/v1\/pools$/,
+  /^\/v1\/pools\/[^/]+\/fee$/,
+  /^\/v1\/coin-pools(\/|$)/,
+  /^\/v1\/trading-accounts\/[^/]+\/coin-pools\//,
 ]
 
 /**
@@ -76,7 +95,15 @@ const VOIDWIRE_GROUPS: readonly (readonly [RegExp, string])[] = [
  * gets the reason instead of a bare 404.
  */
 export function gatewayPath(gateway: TriexGateway, path: string): string {
-  if (gateway === 'triex') return path
+  if (gateway === 'triex') {
+    if (VOIDWIRE_ONLY.some((pattern) => pattern.test(path))) {
+      throw new TriexClientError(
+        TriexError.NotOnGateway,
+        `The Trinary Exchange gateway does not serve ${path}. Read it through Voidwire (the default gateway) with a Voidwire key.`,
+      )
+    }
+    return path
+  }
   const group = VOIDWIRE_GROUPS.find(([pattern]) => pattern.test(path))?.[1]
   if (!group) {
     throw new TriexClientError(

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OrgSearchResultSchema } from './armature/schemas'
 import { TriexClientError, TriexError } from './errors'
 
 /**
@@ -1911,6 +1912,439 @@ export const RoutingStatsSchema = z
     jumpDriveEdges: v.jump_drive_edges,
     /** The range the default jump-drive graph was built with, ly. */
     maxJumpRangeLy: v.max_jump_range_ly,
+  }))
+
+// ─── Explore: leaderboards & search (Voidwire) ───────────────────────────────
+
+/**
+ * The most-traded item in a leaderboard window. `volume` is HUMAN-READABLE
+ * (already scaled by the board's quote decimals); `volumeRaw` and `units` are
+ * raw integers.
+ */
+export const LeaderboardItemSchema = z
+  .object({
+    asset_id: z.string(),
+    volume_raw: bigintString,
+    volume: z.string(),
+    units: bigintString,
+    trades: z.number().nullish(),
+  })
+  .transform((v) => ({
+    assetId: v.asset_id,
+    volumeRaw: v.volume_raw,
+    /** Human-readable quote volume. */
+    volume: v.volume,
+    /** Item units traded. */
+    units: v.units,
+    /** Fills of this item; null when not reported. */
+    trades: v.trades ?? null,
+  }))
+
+/** The quote coin a leaderboard's volumes are denominated in (CRED). */
+export const LeaderboardQuoteSchema = z
+  .object({ coin_type: z.string(), symbol: z.string(), decimals: z.number() })
+  .transform((v) => ({
+    coinType: v.coin_type,
+    symbol: v.symbol,
+    decimals: v.decimals,
+  }))
+
+/** Snapshot window shared by both leaderboards (epoch ms). */
+const leaderboardWindow = {
+  generated_at: z.number(),
+  window_start: z.number(),
+  expires_at: z.number(),
+  quote: LeaderboardQuoteSchema,
+}
+
+/** One player (wallet) on the 30-day CRED-volume board. */
+export const LeaderboardEntrySchema = z
+  .object({
+    rank: z.number(),
+    address: z.string(),
+    character_name: z.string().nullable(),
+    volume_raw: bigintString,
+    volume: z.string(),
+    buy_volume_raw: bigintString,
+    buy_volume: z.string(),
+    sell_volume_raw: bigintString,
+    sell_volume: z.string(),
+    trades: z.number(),
+    top_item: LeaderboardItemSchema.nullable(),
+    last_trade_at: z.number().nullable(),
+  })
+  .transform((v) => ({
+    /** 1-based. */
+    rank: v.rank,
+    /** Player wallet — every trading account it owns counts. */
+    address: v.address,
+    /** The wallet's newest character; null when it has none. */
+    characterName: v.character_name,
+    /** Buys + sells, raw quote units. */
+    volumeRaw: v.volume_raw,
+    /** Buys + sells, human-readable. */
+    volume: v.volume,
+    buyVolumeRaw: v.buy_volume_raw,
+    buyVolume: v.buy_volume,
+    sellVolumeRaw: v.sell_volume_raw,
+    sellVolume: v.sell_volume,
+    /** Fills in the window. */
+    trades: v.trades,
+    /** Null when the player had no fill in the window. */
+    topItem: v.top_item,
+    /**
+     * Newest fill, epoch ms; on an organization board it may predate the
+     * window. Null if the player has never traded.
+     */
+    lastTradeAt: v.last_trade_at,
+  }))
+
+export const LeaderboardSummarySchema = z
+  .object({
+    players: z.number(),
+    active_traders: z.number(),
+    trades: z.number(),
+    volume_raw: bigintString.optional(),
+    volume: z.string().optional(),
+    top_item: LeaderboardItemSchema.nullish(),
+  })
+  .transform((v) => ({
+    /** Players ranked: every member on an org board, every active trader otherwise. */
+    players: v.players,
+    activeTraders: v.active_traders,
+    trades: v.trades,
+    /** Total raw quote volume; null when not reported. */
+    volumeRaw: v.volume_raw ?? null,
+    volume: v.volume ?? null,
+    topItem: v.top_item ?? null,
+  }))
+
+/** `GET /v1/leaderboard` — players ranked by 30-day CRED volume. */
+export const LeaderboardPageSchema = z
+  .object({
+    data: z.array(LeaderboardEntrySchema),
+    next_cursor: z.string().nullable(),
+    org_id: z.string().nullish(),
+    ...leaderboardWindow,
+    summary: LeaderboardSummarySchema,
+  })
+  .transform((v) => ({
+    entries: v.data,
+    nextCursor: v.next_cursor,
+    /** Root organization the board is scoped to; null for the global board. */
+    orgId: v.org_id ?? null,
+    /** When this snapshot was computed (window end), epoch ms. Hourly. */
+    generatedAt: v.generated_at,
+    windowStart: v.window_start,
+    /** When the snapshot is next recomputed, epoch ms. */
+    expiresAt: v.expires_at,
+    quote: v.quote,
+    summary: v.summary,
+  }))
+
+/** One public trade hub on the 30-day CRED-volume board. */
+export const HubLeaderboardEntrySchema = z
+  .object({
+    rank: z.number(),
+    hub_id: z.string(),
+    solar_system_id: z.string().nullable(),
+    volume_raw: bigintString,
+    volume: z.string(),
+    trades: z.number(),
+    traders: z.number(),
+    items_traded: z.number(),
+    items_for_sale: z.number(),
+    items_wanted: z.number(),
+    top_item: LeaderboardItemSchema.nullable(),
+    last_trade_at: z.number().nullable(),
+  })
+  .transform((v) => ({
+    rank: v.rank,
+    hubId: v.hub_id,
+    /** Numeric solar system id as a string; null when not indexed. */
+    solarSystemId: v.solar_system_id,
+    volumeRaw: v.volume_raw,
+    volume: v.volume,
+    trades: v.trades,
+    /** Distinct wallets with a fill at the hub in the window. */
+    traders: v.traders,
+    itemsTraded: v.items_traded,
+    /** Items with an open sell order there NOW (live, not snapshotted). */
+    itemsForSale: v.items_for_sale,
+    /** Items with an open buy order there NOW (live, not snapshotted). */
+    itemsWanted: v.items_wanted,
+    topItem: v.top_item,
+    /** Newest fill in the window, epoch ms; null when it had none. */
+    lastTradeAt: v.last_trade_at,
+  }))
+
+export const HubLeaderboardSummarySchema = z
+  .object({
+    public_hubs: z.number(),
+    active_hubs: z.number(),
+    trades: z.number(),
+    traders: z.number(),
+    volume_raw: bigintString.optional(),
+    volume: z.string().optional(),
+    top_item: LeaderboardItemSchema.nullish(),
+  })
+  .transform((v) => ({
+    publicHubs: v.public_hubs,
+    activeHubs: v.active_hubs,
+    trades: v.trades,
+    traders: v.traders,
+    volumeRaw: v.volume_raw ?? null,
+    volume: v.volume ?? null,
+    topItem: v.top_item ?? null,
+  }))
+
+/** `GET /v1/leaderboard/hubs` — public hubs ranked by 30-day CRED volume. */
+export const HubLeaderboardPageSchema = z
+  .object({
+    data: z.array(HubLeaderboardEntrySchema),
+    next_cursor: z.string().nullable(),
+    ...leaderboardWindow,
+    summary: HubLeaderboardSummarySchema,
+  })
+  .transform((v) => ({
+    entries: v.data,
+    nextCursor: v.next_cursor,
+    generatedAt: v.generated_at,
+    windowStart: v.window_start,
+    expiresAt: v.expires_at,
+    quote: v.quote,
+    summary: v.summary,
+  }))
+
+/** A character hit from `GET /v1/search`. */
+export const CharacterSummarySchema = z
+  .object({
+    object_id: z.string(),
+    address: z.string(),
+    name: z.string(),
+    tribe_id: z.number().nullable(),
+  })
+  .transform((v) => ({
+    characterId: v.object_id,
+    /** Wallet that owns the character. */
+    address: v.address,
+    name: v.name,
+    /** Null when the character has no tribe. */
+    tribeId: v.tribe_id,
+  }))
+
+/**
+ * `GET /v1/search` — characters and organization units. A group not asked for
+ * (or missing on an older gateway) comes back empty.
+ */
+export const SearchResultsSchema = z
+  .object({
+    characters: z.array(CharacterSummarySchema).optional(),
+    orgs: z.array(OrgSearchResultSchema).optional(),
+  })
+  .transform((v) => ({
+    characters: v.characters ?? [],
+    orgs: v.orgs ?? [],
+  }))
+
+// ─── Hubs: top items (Voidwire) ──────────────────────────────────────────────
+
+/** One item at a hub ranked by quote volume (`GET /v1/hubs/{id}/top-items`). */
+export const HubTopItemSchema = z
+  .object({
+    asset_id: z.string(),
+    trades: z.number(),
+    units: bigintString,
+    volume_raw: bigintString,
+    volume: z.string(),
+    quote_type: z.string(),
+    quote_symbol: z.string().nullable(),
+    quote_decimals: z.number(),
+    last_traded_at: z.number().nullable(),
+  })
+  .transform((v) => ({
+    assetId: v.asset_id,
+    /** Fills in the window. */
+    trades: v.trades,
+    /** Item units traded. */
+    units: v.units,
+    volumeRaw: v.volume_raw,
+    /** Human-readable quote volume. */
+    volume: v.volume,
+    quoteType: v.quote_type,
+    quoteSymbol: v.quote_symbol,
+    quoteDecimals: v.quote_decimals,
+    /** Last trade of the item at this hub, epoch ms. */
+    lastTradedAt: v.last_traded_at,
+  }))
+
+// ─── Pools: list & fees (Voidwire) ───────────────────────────────────────────
+
+/** One pool from `GET /v1/pools`, coin or item. */
+export const PoolSummarySchema = z
+  .object({
+    pool_id: z.string(),
+    kind: openEnum(['coin', 'item'] as const),
+    base_type: z.string().nullable(),
+    quote_type: z.string(),
+    collection_id: z.string().nullable(),
+    asset_id: z.string().nullable(),
+    storage_unit_id: z.string().nullable(),
+    created_checkpoint: bigintString,
+    created_at: z.number(),
+    created_tx_digest: z.string(),
+  })
+  .transform((v) => ({
+    poolId: v.pool_id,
+    /** `coin` = `Pool<Base, Quote>`; `item` = `MultiCoinPool<Quote>`. */
+    kind: v.kind,
+    /** Base coin type; null for an item pool. */
+    baseType: v.base_type,
+    quoteType: v.quote_type,
+    /** Item pools: the hub vault's collection. */
+    collectionId: v.collection_id,
+    /** Item pools: the item type id. */
+    assetId: v.asset_id,
+    /** Item pools: the trade hub. */
+    storageUnitId: v.storage_unit_id,
+    createdCheckpoint: v.created_checkpoint,
+    createdAt: v.created_at,
+    createdTxDigest: v.created_tx_digest,
+  }))
+
+export const PoolSummaryPageSchema = z
+  .object({
+    data: z.array(PoolSummarySchema),
+    next_cursor: z.string().nullable(),
+  })
+  .transform((v) => ({ pools: v.data, nextCursor: v.next_cursor }))
+
+const FeeTierSchema = z
+  .object({
+    min_turnover: bigintString,
+    taker_fee: bigintString,
+    maker_fee: bigintString,
+  })
+  .transform((v) => ({
+    /** Trailing fee turnover (raw quote units) at which the tier starts. */
+    minTurnover: v.min_turnover,
+    /** 1e9-scaled rates. */
+    takerFee: v.taker_fee,
+    makerFee: v.maker_fee,
+  }))
+
+const FeeScheduleSchema = z
+  .object({ tiers: z.array(FeeTierSchema) })
+  .transform((v) => v.tiers)
+
+/**
+ * `GET /v1/pools/{pool_id}/fee` — the pool's current rates, or with a trading
+ * account its whole fee state (`account` non-null). Rates are 1e9-scaled
+ * (`takerFee`) with decimal forms (`takerFeeRate`) for display.
+ */
+export const PoolFeeSchema = z
+  .object({
+    pool_id: z.string(),
+    taker_fee: bigintString,
+    maker_fee: bigintString,
+    taker_fee_rate: z.number(),
+    maker_fee_rate: z.number(),
+    trading_account_id: z.string().optional(),
+    class: z.number().optional(),
+    tier: z.number().optional(),
+    turnover: bigintString.optional(),
+    to_next_tier: bigintString.nullish(),
+    cancel_retention_bps: z.number().optional(),
+    active_schedule: FeeScheduleSchema.optional(),
+    next_schedule: FeeScheduleSchema.optional(),
+    next_effective_epoch: bigintString.optional(),
+    epoch: bigintString.optional(),
+    as_of_checkpoint: bigintString.nullish(),
+  })
+  .transform((v) => ({
+    poolId: v.pool_id,
+    /** 1e9-scaled taker rate (20_000_000 = 2%). */
+    takerFee: v.taker_fee,
+    makerFee: v.maker_fee,
+    takerFeeRate: v.taker_fee_rate,
+    makerFeeRate: v.maker_fee_rate,
+    /**
+     * With `tradingAccountId`: that account's fee class, tier, trailing
+     * turnover and the schedules; null for the pool-level answer.
+     */
+    account:
+      v.trading_account_id === undefined
+        ? null
+        : {
+            tradingAccountId: v.trading_account_id,
+            feeClass: v.class ?? null,
+            tier: v.tier ?? null,
+            /** Trailing fee turnover, raw quote units. */
+            turnover: v.turnover ?? null,
+            /** Turnover still needed for the next tier; null at the top. */
+            toNextTier: v.to_next_tier ?? null,
+            cancelRetentionBps: v.cancel_retention_bps ?? null,
+            activeSchedule: v.active_schedule ?? [],
+            /** The staged schedule; the active one when none is staged. */
+            nextSchedule: v.next_schedule ?? [],
+            nextEffectiveEpoch: v.next_effective_epoch ?? null,
+            epoch: v.epoch ?? null,
+            asOfCheckpoint: v.as_of_checkpoint ?? null,
+          },
+  }))
+
+// ─── Players & item variants (Voidwire) ──────────────────────────────────────
+
+/** A player (wallet) and its current character, from `GET /v1/players`. */
+export const PlayerSchema = z
+  .object({
+    address: z.string(),
+    name: z.string(),
+    tenant: z.string(),
+    created_at: z.number(),
+  })
+  .transform((v) => ({
+    address: v.address,
+    /** Name of the wallet's current (newest) character on the tenant. */
+    name: v.name,
+    tenant: v.tenant,
+    /** When that character was created, epoch ms. */
+    createdAt: v.created_at,
+  }))
+
+export const PlayerPageSchema = z
+  .object({ data: z.array(PlayerSchema), next_cursor: z.string().nullable() })
+  .transform((v) => ({ players: v.data, nextCursor: v.next_cursor }))
+
+/**
+ * `GET /v1/world/items/{type_id}/variants` — one item type's keys (the plain
+ * item and each neotype variant) with units in live storage, ranked.
+ */
+export const ItemVariantsPageSchema = z
+  .object({
+    type_id: z.string(),
+    name: z.string().nullable(),
+    supply: bigintString,
+    variant_count: z.number(),
+    as_of_ms: z.number(),
+    variants: z.array(ItemVariantSupplySchema),
+    next_cursor: z.string().nullable(),
+    prev_cursor: z.string().nullable(),
+  })
+  .transform((v) => ({
+    /** The base item type. */
+    typeId: v.type_id,
+    name: v.name,
+    /** Units in storage over every key of the type. */
+    supply: v.supply,
+    variantCount: v.variant_count,
+    /** Snapshot time, epoch ms (rebuilt every 5 minutes). */
+    asOfMs: v.as_of_ms,
+    variants: v.variants,
+    /** Pass back as `before` for the next keys down the ranking. */
+    nextCursor: v.next_cursor,
+    /** Pass back as `after` for the keys ranked above this page. */
+    prevCursor: v.prev_cursor,
   }))
 
 // ─── Parse helper ────────────────────────────────────────────────────────────

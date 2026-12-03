@@ -256,16 +256,22 @@ describe('discovery tools', () => {
 describe('token budgets', () => {
   const BUDGETS: Partial<Record<ToolsetName, number>> = {
     starter: 4_200,
-    markets: 8_000,
+    // +3 Voidwire reads: hub top items, the pool list, indexed pool fees.
+    markets: 8_400,
     // +200 / +150: the optional tradingAccountId / tradeCapId / depositCapId
     // inputs that let an agent trade a shared account by TradeCap, and
     // prepare_account_create_shared (the conventions live in the instructions).
-    'markets:write': 15_700,
-    coins: 3_500,
-    'coins:write': 10_150,
+    // +700 for the three Voidwire market reads it brings along.
+    'markets:write': 16_600,
+    // +7 indexed coin-pool reads (markets, all resting orders, the tape,
+    // metadata, one order, account fills and trades).
+    coins: 5_500,
+    'coins:write': 12_300,
     hauling: 4_000,
     'hauling:write': 8_500,
-    map: 4_800,
+    // +2: the player list and item variants.
+    map: 5_200,
+    explore: 1_600,
     keyspace: 1_250,
     orgs: 6_700,
     'orgs:write': 16_000,

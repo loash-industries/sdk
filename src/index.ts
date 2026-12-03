@@ -129,6 +129,68 @@ export {
   iterateTrades,
 } from './paging'
 export type { IterateOptions } from './paging'
+
+// ─── Voidwire reads: explore, hub top items, pools, players, coin pools ──────
+export { ExploreApi } from './explore'
+export {
+  iterateCoinFills,
+  iterateCoinMarketOrders,
+  iterateCoinMarkets,
+  iterateCoinRecentTrades,
+  iterateCoinTrades,
+  iterateHubLeaderboard,
+  iterateLeaderboard,
+  iteratePlayers,
+  iteratePools,
+} from './paging'
+export type {
+  CharacterSummary,
+  CursorPageParams,
+  HubLeaderboardEntry,
+  HubLeaderboardPage,
+  HubTopItem,
+  HubTopItemsParams,
+  ItemVariantsPage,
+  ItemVariantsParams,
+  LeaderboardEntry,
+  LeaderboardItem,
+  LeaderboardPage,
+  LeaderboardParams,
+  LeaderboardQuote,
+  Player,
+  PlayerPage,
+  PoolFee,
+  PoolFeeParams,
+  PoolSummary,
+  PoolSummaryPage,
+  PoolsParams,
+  SearchParams,
+  SearchResults,
+} from './types'
+export type {
+  CoinAccountOrder,
+  CoinAccountOrderPage,
+  CoinAccountOrdersParams,
+  CoinAccountTrade,
+  CoinAccountTradePage,
+  CoinFillsParams,
+  CoinHistoryParams,
+  CoinIndexedOrder,
+  CoinIndexedOrderbook,
+  CoinMarketOrder,
+  CoinMarketOrderPage,
+  CoinMarketOrdersParams,
+  CoinMarketsParams,
+  CoinOrderDetail,
+  CoinOrderLookupParams,
+  CoinPoolMarket,
+  CoinPoolMarketPage,
+  CoinPoolMetadata,
+  CoinRecentTrade,
+  CoinRecentTradePage,
+  CoinRecentTradesParams,
+  CoinTradesParams,
+} from './coins/types'
 export { untilIndexed } from './wait'
 export { transactionCheckpoint } from './checkpoint'
 export {

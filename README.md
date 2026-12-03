@@ -19,6 +19,7 @@ holds your key.
 | **Shared storage** | Keep an organization's vault at a storage unit, and grant or revoke access to it | `org.vault` |
 | **Hauling** | Post, accept and deliver escrowed cargo jobs between hubs. Includes the job board, a to-do list and reputation | `client.hauling` |
 | **Map, players and world** | Solar systems, routes, characters and tribes, the item catalogue and crafting recipes | `client.spatial` · `client.routing` · `client.characters` · `client.world` |
+| **Explore** | 30-day CRED-volume leaderboards of players and public hubs, and one search over characters and organizations | `client.explore` |
 
 Two companion packages cover the rest of the stack:
 
@@ -135,6 +136,12 @@ Since 6.0, reads go to [Voidwire](https://voidwire.xyz)
 Voidwire serves every read the SDK makes. To keep reading through the Trinary
 Exchange gateway with a Trinary Exchange key, pass `gateway: 'triex'`. Keys are
 not shared between the two gateways.
+
+A few reads are Voidwire-only — the leaderboards, `market.hubTopItems` /
+`pools` / `poolFee`, `characters.players`, `world.itemVariants` and the
+indexed coin-pool reads (`coins.markets` / `marketOrders` / `recentTrades` /
+`poolMetadata` / `order` / `fills` / `trades`). On `gateway: 'triex'` they
+throw `NotOnGateway` without sending a request.
 
 ```ts
 const ro = new ReadOnlyClient({
@@ -262,7 +269,7 @@ whether the abort was `resolved`, came from a dependency package
 | `Unauthorized` | API key missing/revoked/wrong tier (HTTP 401/403) | fix the key; check it belongs to the configured `gateway` (Voidwire by default; a Trinary Exchange key needs `gateway: 'triex'`) |
 | `RateLimited` | compute-unit budget exhausted (HTTP 429) | wait `e.retryAfterMs`, retry |
 | `PaymentRequired` | Voidwire allowance and prepaid credits used up (HTTP 402) | buy credits at the URL in `e.message` |
-| `NotOnGateway` | the configured `gateway` doesn't serve this read | use `gateway: 'triex'` with a Trinary Exchange key |
+| `NotOnGateway` | the configured `gateway` doesn't serve this read | switch gateway: Voidwire-only reads (leaderboards, pools, coin-pool history, …) need the default `voidwire`; a read Voidwire lacks needs `gateway: 'triex'` |
 | `IndexerError` | 5xx / unexpected HTTP failure (`e.status` set) | retry with backoff |
 | `UnexpectedResponse` | response didn't match the pinned schema | report — API drift |
 | `HubNotFound` / `PoolNotFound` / `TradingAccountNotFound` / `OrderNotFound` / `FillNotFound` / `CharacterNotFound` / `TribeNotFound` / `ItemNotFound` / `SolarSystemNotFound` | unknown id for the target resource | check inputs (a system *name* may simply be unreported yet — try its id) |
@@ -378,22 +385,26 @@ MCP server names itself `@trinaryex/mcp/<version>`.
 | `account` | `get` · `ensure` · `createShared` · `register` · `depositCurrency` · `depositItems` · `withdrawCurrency` · `withdrawItems` · `sweepable` · `claimSettled` · `owners` · `mintCap` · `revokeCap` · `caps` |
 | `balances` | `atHub` (items: warehouse/marketplace/hangar) · `currency` (CRED wallet + BM, fullnode) |
 | `market` | `discover` · `hub` · `itemsAtHub` · `searchItems` · `resolvePool` · `orderbook` · `poolMetadata` · `createPool` · `claimOperatorShare` |
-| `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` |
+| `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` · `hubTopItems`¹ · `pools`¹ · `poolFee`¹ |
 | `market` (locations) | `hubLocations` · `itemLocations` · `nearbyHubs` · `nearbyHubsBySystem` · `hubsEnriched` · `assemblyOwners` · `assembliesEnriched` · `solarSystemNames` |
 | `orders` | `fees` · `limit` · `market` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `openOrders` · `fills` · `trades` · `get` (any order, any state) · `fill` (by event digest) |
 | `spatial` | `system` · `systems` · `nearbySystems` · `systemsNearCoordinates` · `autocompleteSystems` · `stats` |
 | `routing` | `route` · `compare` · `stats` |
-| `characters` | `get` · `byAddress` · `byName` · `batch` · `tribe` |
-| `world` | `items` · `item` · `recipes` · `recipesFor` |
+| `characters` | `get` · `byAddress` · `byName` · `batch` · `tribe` · `players`¹ |
+| `world` | `items` · `item` · `recipes` · `recipesFor` · `itemVariants`¹ |
+| `explore` | `leaderboard`¹ · `hubLeaderboard`¹ · `search` (characters + organizations) |
 | `hauling` | reads: `agreements` (job board) · `agreement` · `config` · `stats` · `orgAgreements` · `playerAgreements` · `actions` (to-do list) · `claimable` · `reputation`; writes: `post` · `accept` · `deliver` · `cancel` · `default` · `forfeit` · `collect` · `deleteCap` — see below |
-| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `claimSettled` · `createPool` — see below |
+| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `claimSettled` · `createPool`; indexed: `markets`¹ · `marketOrders`¹ · `recentTrades`¹ · `poolMetadata`¹ · `order`¹ · `fills`¹ · `trades`¹ — see below |
 | `orgs` | `get` · `batch` · `directory` · `forPlayer` · `search` · `proposals` · `seats` · `tradingAccount` · `accessibleKeyspaces` · `vaultsAtHub` |
 | `org(id)` handle | `.governance` · `.members` · `.metadata` · `.types` · `.treasury` · `.orders` · `.vault` — see below |
-| helpers | `aggregateLevels` · `midPrice` · `spread` · `depth` · `vwap` · `estimateMarketBuyCost` · `estimateMarketSellProceeds` · `computeBidQuoteDeposit` · `computeAskProceeds` · `computeQuoteFee` · `iterateDiscovery/Fills/Trades/OpenOrders/RecentTrades/HubLocations/ItemLocations/OrgDirectory/Agreements/PlayerAgreements/ClaimableAgreements` · `untilIndexed` · `client.checkpointOf` / `transactionCheckpoint` · `explainMoveAbort` / `explainMoveAbortDetailed` · `toBase` / `fromBase` |
+| helpers | `aggregateLevels` · `midPrice` · `spread` · `depth` · `vwap` · `estimateMarketBuyCost` · `estimateMarketSellProceeds` · `computeBidQuoteDeposit` · `computeAskProceeds` · `computeQuoteFee` · `iterateDiscovery/Fills/Trades/OpenOrders/RecentTrades/HubLocations/ItemLocations/OrgDirectory/Agreements/PlayerAgreements/ClaimableAgreements/Leaderboard/HubLeaderboard/Players/Pools/CoinMarkets/CoinMarketOrders/CoinRecentTrades/CoinFills/CoinTrades` · `untilIndexed` · `client.checkpointOf` / `transactionCheckpoint` · `explainMoveAbort` / `explainMoveAbortDetailed` · `toBase` / `fromBase` |
+
+¹ Voidwire only — `NotOnGateway` on `gateway: 'triex'`.
 
 `ReadOnlyClient` exposes the same reads flat (`ro.recentTrades()`,
-`ro.order()`, `ro.character()`, `ro.route()`, `ro.worldItems()`, …), and
-`coins`, `orgs` and `hauling` as groups, with identity always explicit. Every read's JSDoc gives its compute-unit cost —
+`ro.order()`, `ro.character()`, `ro.route()`, `ro.worldItems()`,
+`ro.hubTopItems()`, `ro.players()`, …), and `coins`, `orgs`, `hauling` and
+`explore` as groups, with identity always explicit. Every read's JSDoc gives its compute-unit cost —
 from 20 CU (a single lookup) to 150 CU (`discover`) and 300 CU
 (`routing.compare`, three route searches).
 
@@ -410,6 +421,13 @@ const order = await client.orders.get({ poolId, orderId })
 
 // Who is behind an address, and their tribe.
 const [who] = await client.characters.batch({ addresses: [wallet] })
+
+// Who and where trades the most: 30-day CRED volume, hourly snapshots.
+const { entries: topPlayers } = await client.explore.leaderboard({ limit: 10 })
+const { entries: topHubs } = await client.explore.hubLeaderboard()
+const top = await client.market.hubTopItems(hubId, { days: 7 })
+// One search over character names and organizations.
+const { characters, orgs } = await client.explore.search('rin')
 
 // Static reference data — fetch once, cache.
 const items = await client.world.items()            // assetId strings
@@ -519,10 +537,13 @@ await client.coins.swap({ ...pool, side: 'buy', amountIn: 1_000_000n }) // walle
 await client.coins.claimSettled({ pools: [pool], withdrawCoinTypes: ['0x…::wbtc::WBTC'] })
 ```
 
-- **Reads come from the fullnode.** The coin-pool indexer routes are not on the
-  gateway, so books, fees, open orders and account state are simulated view
-  calls (head-current, no API key cost). Only `coins.list()` (`GET /v1/coins`)
-  is an indexer read. `ReadOnlyClient` takes an optional `suiClient` for these.
+- **Two read sources.** Books, fees, an account's open orders and state are
+  fullnode view calls (head-current, no API key cost); `ReadOnlyClient` takes
+  an optional `suiClient` for these. The indexer serves `coins.list()` and,
+  through Voidwire only, the history and market-wide views: `markets()` (every
+  coin market), `marketOrders()` (resting orders on every book, with owners),
+  `recentTrades()` (the coin tape), `poolMetadata()`, `order()` (any order,
+  any state, with fills), and an account's `fills()` / `trades()`.
 - **Prices are 1e9-scaled:** `quote = base × price / 1e9`; human price is
   `raw / 10^(9 + quoteDecimals − baseDecimals)` (`coinPriceToRaw` /
   `formatCoinPrice`). No lot/tick size; a resting order needs

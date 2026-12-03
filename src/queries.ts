@@ -1,7 +1,34 @@
 import { z } from 'zod'
 import { OrgQueries } from './armature/queries'
-import { CoinListSchema } from './coins/schemas'
-import type { CoinInfo } from './coins/types'
+import {
+  CoinAccountOrderPageSchema,
+  CoinAccountTradePageSchema,
+  CoinIndexedOrderbookSchema,
+  CoinListSchema,
+  CoinMarketOrderPageSchema,
+  CoinOrderDetailSchema,
+  CoinPoolMarketPageSchema,
+  CoinPoolMetadataSchema,
+  CoinRecentTradePageSchema,
+} from './coins/schemas'
+import type {
+  CoinAccountOrderPage,
+  CoinAccountOrdersParams,
+  CoinAccountTradePage,
+  CoinFillsParams,
+  CoinIndexedOrderbook,
+  CoinInfo,
+  CoinMarketOrderPage,
+  CoinMarketOrdersParams,
+  CoinMarketsParams,
+  CoinOrderDetail,
+  CoinOrderLookupParams,
+  CoinPoolMarketPage,
+  CoinPoolMetadata,
+  CoinRecentTradePage,
+  CoinRecentTradesParams,
+  CoinTradesParams,
+} from './coins/types'
 import { TriexClientError, TriexError } from './errors'
 import { DEFAULT_GATEWAY, type TriexGateway } from './gateways'
 import { HaulingQueries } from './hauling/queries'
@@ -54,6 +81,14 @@ import {
   RoutingStatsSchema,
   TribeSchema,
   WorldItemSchema,
+  HubLeaderboardPageSchema,
+  HubTopItemSchema,
+  ItemVariantsPageSchema,
+  LeaderboardPageSchema,
+  PlayerPageSchema,
+  PoolFeeSchema,
+  PoolSummaryPageSchema,
+  SearchResultsSchema,
   parseWith,
 } from './schemas'
 import type {
@@ -121,6 +156,21 @@ import type {
   RoutingStats,
   Tribe,
   WorldItem,
+  CursorPageParams,
+  HubLeaderboardPage,
+  HubTopItem,
+  HubTopItemsParams,
+  ItemVariantsPage,
+  ItemVariantsParams,
+  LeaderboardPage,
+  LeaderboardParams,
+  PlayerPage,
+  PoolFee,
+  PoolFeeParams,
+  PoolSummaryPage,
+  PoolsParams,
+  SearchParams,
+  SearchResults,
 } from './types'
 
 const MAX_U128 = (1n << 128n) - 1n
@@ -602,8 +652,9 @@ export class IndexerClient {
    * The consolidated coin list: every coin in the token registry (pooled or
    * not) with supply/contract facts and, when it has a pool, its market —
    * pooled coins first, most active first. `coinTypes` restricts the list
-   * (max 200). Coin-pool books/orders are not on the gateway; those are
-   * fullnode reads (`coins/onchain.ts`).
+   * (max 200). The indexed coin-pool reads (Voidwire only) are the
+   * `coin*` methods below; head-current books and orders are fullnode reads
+   * (`coins/onchain.ts`). 30 CU.
    */
   async listCoins(coinTypes?: string[]): Promise<CoinInfo[]> {
     const data = await this.get('/v1/coins', {
@@ -993,6 +1044,329 @@ export class IndexerClient {
       }
       throw e
     }
+  }
+
+  // ─── Explore: leaderboards & search ───────────────────────────────────────
+
+  /**
+   * Players (wallets) ranked by CRED volume on item markets over a rolling
+   * 30 days, with buy/sell split, fills, top item and last trade. `orgId`
+   * ranks one organization's members instead (every tier, traders or not).
+   * An hourly snapshot. Voidwire only. 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async leaderboard(params?: LeaderboardParams): Promise<LeaderboardPage> {
+    const data = await this.get('/v1/leaderboard', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+      org_id: params?.orgId,
+    })
+    return parseWith(LeaderboardPageSchema, data, 'leaderboard')
+  }
+
+  /**
+   * Public trade hubs ranked by 30-day CRED volume, with traders, items
+   * traded and (live) items for sale / wanted. Private, unanchored and
+   * offline hubs are excluded. An hourly snapshot. Voidwire only. 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async hubLeaderboard(params?: CursorPageParams): Promise<HubLeaderboardPage> {
+    const data = await this.get('/v1/leaderboard/hubs', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+    })
+    return parseWith(HubLeaderboardPageSchema, data, 'hubLeaderboard')
+  }
+
+  /**
+   * One search over character names and organizations (by name, or exact
+   * organization / treasury id). Both groups by default, each capped at
+   * `limit`. 100 CU.
+   */
+  async search(query: string, params?: SearchParams): Promise<SearchResults> {
+    const data = await this.get('/v1/search', {
+      q: query,
+      characters: params?.characters,
+      orgs: params?.orgs,
+      limit: params?.limit,
+      enrich_orgs: params?.enrichOrgs,
+    })
+    return parseWith(SearchResultsSchema, data, 'search')
+  }
+
+  // ─── Voidwire-only market reads ───────────────────────────────────────────
+
+  /**
+   * The items traded at one hub over the last `days` (default 7), ranked by
+   * quote volume. Cached 30 s upstream. Voidwire only. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async hubTopItems(
+    hubId: string,
+    params?: HubTopItemsParams,
+  ): Promise<HubTopItem[]> {
+    const data = await this.get(
+      `/v1/hubs/${encodeURIComponent(hubId)}/top-items`,
+      { days: params?.days, limit: params?.limit },
+      TriexError.HubNotFound,
+    )
+    return parseWith(z.array(HubTopItemSchema), data, 'hubTopItems')
+  }
+
+  /**
+   * Every pool, coin and item, oldest first, with its types, item and hub
+   * and creation. Coin pools appear on every tenant, item pools on their
+   * hub's. Voidwire only. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async pools(params?: PoolsParams): Promise<PoolSummaryPage> {
+    const data = await this.get('/v1/pools', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+      kind: params?.kind,
+      min_checkpoint: checkpointParam(params),
+    })
+    return parseWith(PoolSummaryPageSchema, data, 'pools')
+  }
+
+  /**
+   * A pool's current taker and maker fees — or, with `tradingAccountId`,
+   * that account's fee class, tier, trailing turnover and fee schedules, as
+   * indexed. Voidwire only. 20 CU.
+   * @throws `PoolNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async poolFee(poolId: string, params?: PoolFeeParams): Promise<PoolFee> {
+    const data = await this.get(
+      `/v1/pools/${encodeURIComponent(poolId)}/fee`,
+      {
+        trading_account_id: params?.tradingAccountId,
+        min_checkpoint: checkpointParam(params),
+      },
+      TriexError.PoolNotFound,
+    )
+    return parseWith(PoolFeeSchema, data, 'poolFee')
+  }
+
+  /**
+   * Every player (wallet) with a character, in address order, each with its
+   * current character on the tenant. Up to 1000 per page. Voidwire only.
+   * 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async players(params?: CursorPageParams): Promise<PlayerPage> {
+    const data = await this.get('/v1/players', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+    })
+    return parseWith(PlayerPageSchema, data, 'players')
+  }
+
+  /**
+   * An item type's keys (the plain item and each neotype variant) with units
+   * in live storage units, ranked by supply or by storage units holding
+   * them. A 5-minute snapshot. Voidwire only. 30 CU.
+   * @throws `ItemNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async itemVariants(
+    typeId: string,
+    params?: ItemVariantsParams,
+  ): Promise<ItemVariantsPage> {
+    const data = await this.get(
+      `/v1/world/items/${encodeURIComponent(typeId)}/variants`,
+      {
+        sort: params?.sort,
+        limit: params?.limit,
+        before: params?.before,
+        after: params?.after,
+        min_checkpoint: checkpointParam(params),
+      },
+      TriexError.ItemNotFound,
+    )
+    return parseWith(ItemVariantsPageSchema, data, 'itemVariants')
+  }
+
+  // ─── Indexed coin-pool reads (Voidwire only) ──────────────────────────────
+
+  /**
+   * Every coin market with book depth, best bid/ask, resting traders and the
+   * last trade, deepest books first. 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinMarkets(params?: CoinMarketsParams): Promise<CoinPoolMarketPage> {
+    const data = await this.get('/v1/coin-pools/discovery', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+    })
+    return parseWith(CoinPoolMarketPageSchema, data, 'coinMarkets')
+  }
+
+  /**
+   * Orders resting on every coin book, newest activity first, each with its
+   * pair and owner. Filter by account, pool, coin and side. 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinMarketOrders(
+    params?: CoinMarketOrdersParams,
+  ): Promise<CoinMarketOrderPage> {
+    const data = await this.get('/v1/coin-pools/open-orders', {
+      limit: params?.limit,
+      cursor: params?.cursor,
+      trading_account_id: params?.tradingAccountId,
+      pool_id: params?.poolId,
+      coin_type: params?.coinType,
+      side: params?.side,
+      min_checkpoint: checkpointParam(params),
+    })
+    return parseWith(CoinMarketOrderPageSchema, data, 'coinMarketOrders')
+  }
+
+  /**
+   * The pool id for a coin pair, or null when none exists — the indexed
+   * counterpart of the on-chain `coins.resolvePool()`. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async resolveCoinPool(params: {
+    baseType: string
+    quoteType: string
+  }): Promise<string | null> {
+    const data = await this.get('/v1/coin-pools/resolve', {
+      base_type: params.baseType,
+      quote_type: params.quoteType,
+    })
+    return parseWith(PoolResolveSchema, data, 'resolveCoinPool').poolId
+  }
+
+  /**
+   * The latest trades across every coin market, newest first. Page back with
+   * `nextCursor` as `before`; poll with `after`. Human-readable `price` /
+   * `quantity` / `feeAmount` next to raw `priceRaw` / `quantityRaw`. 50 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinRecentTrades(
+    params?: CoinRecentTradesParams,
+  ): Promise<CoinRecentTradePage> {
+    const data = await this.get('/v1/coin-pools/trades/recent', {
+      before: params?.before,
+      after: params?.after,
+      limit: params?.limit,
+      pool_id: params?.poolId,
+    })
+    return parseWith(CoinRecentTradePageSchema, data, 'coinRecentTrades')
+  }
+
+  /**
+   * A coin pool's pair, lot/tick/min size, entry fees and `priceScaling`.
+   * 20 CU.
+   * @throws `PoolNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinPoolMetadata(poolId: string): Promise<CoinPoolMetadata> {
+    const data = await this.get(
+      `/v1/coin-pools/${encodeURIComponent(poolId)}/metadata`,
+      undefined,
+      TriexError.PoolNotFound,
+    )
+    return parseWith(CoinPoolMetadataSchema, data, 'coinPoolMetadata')
+  }
+
+  /**
+   * A coin pool's resting book as indexed — the counterpart of the on-chain
+   * `coins.orderbook()`, which is head-current. 30 CU.
+   * @throws `PoolNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinPoolOrderbook(poolId: string): Promise<CoinIndexedOrderbook> {
+    const data = await this.get(
+      `/v1/coin-pools/${encodeURIComponent(poolId)}/orderbook`,
+      undefined,
+      TriexError.PoolNotFound,
+    )
+    return parseWith(CoinIndexedOrderbookSchema, data, 'coinPoolOrderbook')
+  }
+
+  /**
+   * One coin order on one pool, whatever became of it — status, quantities,
+   * account, pair and fill history. 30 CU.
+   * @throws `OrderNotFound`; `ValidationFailed` for an order id that is not
+   *   a u128; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinPoolOrder(params: CoinOrderLookupParams): Promise<CoinOrderDetail> {
+    const orderId = u128Decimal(params.orderId)
+    const data = await this.get(
+      `/v1/coin-pools/${encodeURIComponent(params.poolId)}/orders/${encodeURIComponent(orderId)}`,
+      undefined,
+      TriexError.OrderNotFound,
+    )
+    return parseWith(CoinOrderDetailSchema, data, 'coinPoolOrder')
+  }
+
+  /**
+   * A trading account's coin-market fills, newest first, from its side. Page
+   * back with `nextCursor` as `before`. Same shape as the item `fills()`.
+   * 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinFills(
+    tradingAccountId: string,
+    params?: Omit<CoinFillsParams, 'tradingAccountId'>,
+  ): Promise<FillsPage> {
+    const data = await this.get(
+      `/v1/trading-accounts/${encodeURIComponent(tradingAccountId)}/coin-pools/fills`,
+      {
+        before: params?.before,
+        after: params?.after,
+        limit: params?.limit,
+        pool_id: params?.poolId,
+        side: params?.side,
+        min_checkpoint: checkpointParam(params),
+      },
+      TriexError.TradingAccountNotFound,
+    )
+    return parseWith(FillsPageSchema, data, 'coinFills')
+  }
+
+  /**
+   * A trading account's resting coin orders across every pool, newest
+   * activity first, with pair metadata. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinOpenOrders(
+    tradingAccountId: string,
+    params?: CoinAccountOrdersParams,
+  ): Promise<CoinAccountOrderPage> {
+    const data = await this.get(
+      `/v1/trading-accounts/${encodeURIComponent(tradingAccountId)}/coin-pools/open-orders`,
+      {
+        before: params?.before,
+        after: params?.after,
+        limit: params?.limit,
+        min_checkpoint: checkpointParam(params),
+      },
+      TriexError.TradingAccountNotFound,
+    )
+    return parseWith(CoinAccountOrderPageSchema, data, 'coinOpenOrders')
+  }
+
+  /**
+   * A trading account's coin-market trades, newest first, with its side and
+   * the pair. Page back with `nextCursor` as `before`. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async coinTrades(
+    tradingAccountId: string,
+    params?: Omit<CoinTradesParams, 'tradingAccountId'>,
+  ): Promise<CoinAccountTradePage> {
+    const data = await this.get(
+      `/v1/trading-accounts/${encodeURIComponent(tradingAccountId)}/coin-pools/trades`,
+      {
+        before: params?.before,
+        after: params?.after,
+        limit: params?.limit,
+        side: params?.side,
+        base_type: params?.baseCoinType,
+        min_checkpoint: checkpointParam(params),
+      },
+      TriexError.TradingAccountNotFound,
+    )
+    return parseWith(CoinAccountTradePageSchema, data, 'coinTrades')
   }
 
   // ─── Routing (location-api) ───────────────────────────────────────────────

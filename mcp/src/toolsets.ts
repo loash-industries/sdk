@@ -18,7 +18,7 @@ import type { ToolDef } from './tools/types.js'
 
 /** A domain's read tools. */
 export type ReadToolset =
-  'markets' | 'coins' | 'hauling' | 'map' | 'keyspace' | 'orgs'
+  'markets' | 'coins' | 'hauling' | 'map' | 'explore' | 'keyspace' | 'orgs'
 
 /** A slice of write (prepare) tools. Each includes its domain's reads. */
 export type WriteToolset =
@@ -78,6 +78,11 @@ export const TOOLSETS: readonly ToolsetInfo[] = [
     name: 'map',
     summary:
       'Solar systems, routes, characters and tribes, the item catalogue and recipes.',
+  },
+  {
+    name: 'explore',
+    summary:
+      'Who and where trades the most (30-day volume leaderboards of players and hubs), and one search over characters and organizations.',
   },
   {
     name: 'keyspace',
@@ -149,6 +154,7 @@ const DOMAIN_BY_ROOT: Record<string, ReadToolset> = {
   routing: 'map',
   characters: 'map',
   world: 'map',
+  explore: 'explore',
   keyspace: 'keyspace',
   orgs: 'orgs',
   org: 'orgs',

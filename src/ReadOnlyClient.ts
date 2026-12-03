@@ -1,5 +1,6 @@
 import { OrgsApi } from './armature/OrgsApi'
 import { CoinsReadApi } from './coins/CoinsApi'
+import { ExploreApi } from './explore'
 import { resolvePackageIds } from './config'
 import { GATEWAY_URLS, resolveGateway } from './gateways'
 import { TriexClientError, TriexError } from './errors'
@@ -69,6 +70,16 @@ import type {
   RoutingStats,
   Tribe,
   WorldItem,
+  CursorPageParams,
+  HubTopItem,
+  HubTopItemsParams,
+  ItemVariantsPage,
+  ItemVariantsParams,
+  PlayerPage,
+  PoolFee,
+  PoolFeeParams,
+  PoolSummaryPage,
+  PoolsParams,
 } from './types'
 
 /**
@@ -108,6 +119,12 @@ export class ReadOnlyClient {
    * REQUIRE an explicit `address` here.
    */
   readonly hauling: HaulingApi
+  /**
+   * Cross-cutting discovery: the 30-day CRED-volume leaderboards (players
+   * and public hubs; Voidwire only) and one search over characters and
+   * organizations.
+   */
+  readonly explore: ExploreApi
 
   constructor(config: ReadOnlyClientConfig) {
     this.ids = resolvePackageIds(config.network ?? 'testnet', config.packageIds)
@@ -136,6 +153,7 @@ export class ReadOnlyClient {
       }
       return addr
     })
+    this.explore = new ExploreApi(this.indexer)
     this.coins = new CoinsReadApi({
       indexer: this.indexer,
       ids: this.ids,
@@ -449,6 +467,33 @@ export class ReadOnlyClient {
     return this.indexer.stats()
   }
 
+  /**
+   * Items traded at one hub over the last `days` (default 7), ranked by
+   * quote volume. Voidwire only. 30 CU.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  hubTopItems(hubId: string, opts?: HubTopItemsParams): Promise<HubTopItem[]> {
+    return this.indexer.hubTopItems(hubId, opts)
+  }
+
+  /**
+   * Every pool, coin and item, oldest first; filter by `kind`. Voidwire
+   * only. 30 CU per page.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  pools(params?: PoolsParams): Promise<PoolSummaryPage> {
+    return this.indexer.pools(params)
+  }
+
+  /**
+   * A pool's indexed taker/maker fees, or one trading account's tier,
+   * turnover and schedules. Voidwire only. 20 CU.
+   * @throws `PoolNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  poolFee(poolId: string, opts?: PoolFeeParams): Promise<PoolFee> {
+    return this.indexer.poolFee(poolId, opts)
+  }
+
   // ─── Characters & tribes ──────────────────────────────────────────────────
 
   /**
@@ -492,6 +537,15 @@ export class ReadOnlyClient {
     return this.indexer.tribe(tribeId)
   }
 
+  /**
+   * Every player (wallet) with a character, with its current character.
+   * Up to 1000 per page. Voidwire only. 50 CU per page.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  players(params?: CursorPageParams): Promise<PlayerPage> {
+    return this.indexer.players(params)
+  }
+
   // ─── World reference data ─────────────────────────────────────────────────
 
   /** The full curated world item list — static, cache it. 20 CU. */
@@ -518,6 +572,18 @@ export class ReadOnlyClient {
    */
   recipesFor(assetId: string): Promise<ItemBlueprints> {
     return this.indexer.recipesFor(assetId)
+  }
+
+  /**
+   * An item type's keys (plain item and neotype variants) in live storage,
+   * ranked. Voidwire only. 30 CU.
+   * @throws `ItemNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  itemVariants(
+    typeId: string,
+    opts?: ItemVariantsParams,
+  ): Promise<ItemVariantsPage> {
+    return this.indexer.itemVariants(typeId, opts)
   }
 
   // ─── Routing ──────────────────────────────────────────────────────────────
