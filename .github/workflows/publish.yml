@@ -11,10 +11,18 @@ on:
   push:
     branches:
       - main
+  # Step two of a release: once every staged package is approved, move the
+  # public dist-tag to the new version on all of them (job `promote` below).
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: "Version to promote to latest (or its prerelease tag), e.g. 7.0.0. Every package must already be published at it."
+        required: true
+        type: string
 
 jobs:
   validate-code:
-    if: github.actor != 'github-actions[bot]'
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
     uses: loash-industries/public-workflows/.github/workflows/js-validate-code.yml@07910f832a96bfc3557dba155356bd902eee47b6 # v0.3.1
     with:
       node_version: "22"
@@ -28,6 +36,7 @@ jobs:
   # private workspace root. So staged publishing is off for this call and
   # `publish-packages` below stages every package from the tag instead.
   release:
+    if: github.event_name == 'push'
     uses: loash-industries/public-workflows/.github/workflows/js-semantic-release.yml@07910f832a96bfc3557dba155356bd902eee47b6 # v0.3.1
     permissions:  # tag + GitHub Release, with the job's own token (DEVOPS-22)
       contents: write
@@ -50,25 +59,36 @@ jobs:
   # Checked against the SDK at this commit — the one being released — rather
   # than a published version (see mcp-validate.yml).
   validate-mcp:
-    if: github.actor != 'github-actions[bot]'
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
     uses: ./.github/workflows/mcp-validate.yml
     with:
       node_version: "22"
 
   # ── npm ────────────────────────────────────────────────────────────────────
   # Every workspace package, at the version `release` tagged, staged on npm
-  # through trusted publishing, ALL AT ONE VERSION. Nothing is installable
-  # until a maintainer approves, and the packages are approved TOGETHER: one
-  # batch on npmjs.com (Staged Packages → Add to batch on each → Approve (N) →
-  # one 2FA challenge). Approving some and not others would publish a package
-  # pinned to a sibling version nobody can install.
+  # through trusted publishing, ALL AT ONE VERSION. A release takes two steps,
+  # so the set becomes public as a whole even though npm publishes each
+  # package on its own:
   #
-  # So the set is all or nothing: every package is packed and checked before
-  # any is staged, and if staging stops partway the summary says to reject
-  # what was staged rather than approve a partial set.
+  #   1. Approve. Every package is staged under the holding dist-tag `pending`.
+  #      A maintainer approves them together as ONE batch on npmjs.com (Staged
+  #      Packages → Add to batch on each → Approve (N), one 2FA challenge).
+  #      Approved versions are on the registry, but `latest` has not moved, so
+  #      `npm install @trinaryex/sdk` still gets the previous release.
+  #   2. Promote. Run this workflow by hand with `promote: <version>`. Job
+  #      `promote` checks that every package is published at that version and
+  #      changes nothing if one is missing. Then it moves `latest` (or the
+  #      prerelease tag) on all of them, dependencies first.
   #
-  # Each package name needs its own trusted publisher on npmjs.com naming this
-  # file (publish.yml) and environment prd, granting "npm stage publish" only.
+  # npm batches are not atomic: a failed approval leaves the others published.
+  # The holding tag means nobody installing by default sees the gap; retry the
+  # failed one, then promote.
+  #
+  # Each package name needs a trusted publisher on npmjs.com naming this file
+  # (publish.yml) and environment prd, with "npm stage publish" AND "Allow npm
+  # dist-tag" (for step 2). The default tag on a package's very FIRST version is
+  # set by the registry whatever --tag says, so the first release of a new
+  # package is not held back; later releases are.
   publish-packages:
     needs: [release, validate-mcp]
     runs-on: ubuntu-latest
@@ -131,18 +151,20 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          # npm needs the dist-tag spelled out for a prerelease (beta in 1.0.0-beta.2).
-          tag=latest
-          case "$VERSION" in
-            *-*) tag=${VERSION#*-}; tag=${tag%%.*} ;;
-          esac
+          # Held back from latest (and from a prerelease's tag) until `promote`.
+          tag=pending
           # Node 22's npm predates `npm stage`.
           npm install -g npm@^11.21.1
 
           # The release set, in dependency order: exactly the checked workspaces.
+          # A plain assignment, so a failed check stops the job: inside
+          # `< <(...)` its exit status would be lost and the list just empty.
+          list=$(node scripts/check-lockstep.mjs "$VERSION")
           dirs=()
-          while IFS= read -r dir; do dirs+=("$dir"); done \
-            < <(node scripts/check-lockstep.mjs "$VERSION")
+          while IFS= read -r dir; do [ -n "$dir" ] && dirs+=("$dir"); done <<< "$list"
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::error::No packages to release at $VERSION."; exit 1
+          fi
 
           # Pack every package before staging any, so a packaging error stops
           # the release before anything reaches npm.
@@ -176,14 +198,99 @@ jobs:
           done
           trap - ERR
 
-          summary "### Staged on npm at $VERSION: approve all ${#dirs[@]} together"
+          summary "### Staged on npm at $VERSION: approve all ${#dirs[@]} together, then promote"
           summary ""
-          summary "Every package below is at **$VERSION**. Approve them as **one batch** on npmjs.com: account settings → **Staged Packages** → **Add to batch** on each → **Approve (N)** → one 2FA challenge. Keep the page open until every version shows Succeeded."
+          summary "**1. Approve as one batch.** npmjs.com → account settings → **Staged Packages** → **Add to batch** on each of these → **Approve (N)** → one 2FA challenge. Keep the page open until every version shows Succeeded."
           summary ""
           for line in "${staged[@]}"; do summary "- $line"; done
           summary ""
-          summary "Approve all of them or none. If a version fails inside the batch, retry it on its own right away (npm does not roll back the ones that succeeded). If batch approval isn't on your account yet, approve each with \`npm stage approve <stage id>\` (npm 11.15+, 2FA) in the order listed, without stopping between them."
-          echo "::notice::Staged ${#dirs[@]} packages at $VERSION. Approve them together as one batch on npmjs.com."
+          summary "If a version fails inside the batch, approve it on its own (npm does not roll back the others). Until step 2, \`latest\` stays on the previous release, so nobody installing by default sees a partial set."
+          summary ""
+          summary "**2. Promote.** Actions → **Publish** → **Run workflow**, with \`promote\` = \`$VERSION\`. It refuses unless all ${#dirs[@]} are published, then moves the tag on every package."
+          echo "::notice::Staged ${#dirs[@]} packages at $VERSION under 'pending'. Approve them as one batch on npmjs.com, then run this workflow with promote=$VERSION."
+
+  # ── Promote ────────────────────────────────────────────────────────────────
+  # Step two of a release (see publish-packages). Run by hand once the batch is
+  # approved. All or nothing up to the first tag move: it changes no tag unless
+  # every package is published at the version. Sibling pins are exact, so a run
+  # that stops partway still leaves every tag on an installable set, and
+  # re-running finishes it (`npm dist-tag add` is a no-op when already set).
+  promote:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: prd
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: v${{ inputs.promote }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Move the dist-tag on every package
+        env:
+          VERSION: ${{ inputs.promote }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::promote must be a version like 7.0.0, got '$VERSION'"; exit 1
+          fi
+          # A stable release moves latest; a prerelease (7.0.0-beta.2) moves its own tag (beta).
+          tag=latest
+          case "$VERSION" in
+            *-*) tag=${VERSION#*-}; tag=${tag%%.*} ;;
+          esac
+          # npm 11.21+ moves dist-tags with trusted publishing (OIDC).
+          npm install -g npm@^11.21.1
+
+          # The release set at this tag: every workspace, in dependency order.
+          node scripts/set-version.mjs "$VERSION" >/dev/null
+          # A plain assignment, so a failed check stops the job: inside
+          # `< <(...)` its exit status would be lost and the list just empty.
+          list=$(node scripts/check-lockstep.mjs "$VERSION")
+          dirs=()
+          while IFS= read -r dir; do [ -n "$dir" ] && dirs+=("$dir"); done <<< "$list"
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::error::No packages to release at $VERSION."; exit 1
+          fi
+
+          summary() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          names=()
+          missing=()
+          for dir in "${dirs[@]}"; do
+            name=$(jq -r .name "packages/$dir/package.json")
+            names+=("$name")
+            npm view "$name@$VERSION" version >/dev/null 2>&1 || missing+=("$name@$VERSION")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            summary "### Not promoted: $VERSION is incomplete"
+            summary ""
+            summary "No tag was moved. Approve these on npmjs.com → Staged Packages, then run promote again:"
+            summary ""
+            for m in "${missing[@]}"; do summary "- $m"; done
+            echo "::error::${#missing[@]} package(s) not published at $VERSION; nothing promoted."
+            exit 1
+          fi
+
+          for name in "${names[@]}"; do
+            npm dist-tag add "$name@$VERSION" "$tag"
+          done
+          # Clear the holding tag, so `pending` never points at a live release.
+          for name in "${names[@]}"; do
+            npm dist-tag rm "$name" pending >/dev/null 2>&1 || true
+          done
+
+          summary "### Promoted $VERSION to \`$tag\`"
+          summary ""
+          for name in "${names[@]}"; do summary "- $name@$VERSION"; done
+          echo "::notice::Promoted ${#names[@]} packages to $tag at $VERSION."
 
   # ── MCP container image ────────────────────────────────────────────────────
   # Built from this commit's workspace (the SDK packages and the server), so it
