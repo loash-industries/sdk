@@ -273,6 +273,88 @@ whether the abort was `resolved`, came from a dependency package
 | `CharacterNotFound` | hangar flows need an on-chain character | pass `characterId` / create one |
 | `TransactionFailed` | on-chain abort (message carries the translated reason) | act on the message |
 | `AddressRequired` / `ExecutorRequired` / `ApiKeyRequired` / `ValidationFailed` | client-side config/input problems | fix locally |
+| `TraderNotPermitted` | a trader-mode client (`config.trader`) tried an owner-only operation — withdraw, mint/revoke a cap, register, deposit items | ask the account's owner |
+
+### Delegating trading to an agent
+
+Give an agent (a bot, an LLM, a friend's script) the right to **trade** your
+funds without the right to **take** them: it gets a TradeCap on a trading
+account, you keep withdrawal.
+
+```ts
+// Owner — one transaction: create a NEW account, mint a TradeCap to the
+// agent, fund it, register it, and make it a shared object.
+const { tradingAccountId, tradeCapId } = await owner.account.createShared({
+  trader: agentAddress,
+  initialDeposit: 50_000_000n, // 50 CRED — the most the agent can lose
+  // depositCap: true,         // optional: let the agent top it up from ITS wallet
+})
+
+// Agent — its own key, trader mode. Orders, cancels, modifies and
+// claimSettled prove with `generate_proof_as_trader`.
+const agent = new TriexClient({
+  suiClient, apiKey, address: agentAddress, executor: agentExecutor,
+  trader: { tradingAccountId, tradeCapId },
+})
+await agent.orders.limit({ storageUnitId, assetId, side: 'buy', price, quantity })
+await agent.account.withdrawCurrency() // throws TraderNotPermitted, builds nothing
+
+// Owner again — point a client at the shared account to fund, withdraw or revoke.
+const mine = new TriexClient({ suiClient, apiKey, address: ownerAddress, executor, tradingAccountId })
+await mine.account.depositCurrency({ amount: 10_000_000n })
+await mine.account.revokeCap({ capId: tradeCapId }) // the agent is cut off
+await mine.account.withdrawCurrency()
+```
+
+**What a TradeCap cannot do.** It cannot withdraw. `trading_account::withdraw`,
+`withdraw_all`, `withdraw_multicoin` and `withdraw_all_multicoin` each start
+with `generate_proof_as_owner`, which aborts with `EInvalidOwner` unless the
+transaction's sender is the account's owner; `withdraw_with_cap` and
+`withdraw_multicoin_with_cap` need a WithdrawCap, which `createShared` never
+mints. The proof a TradeCap yields (`generate_proof_as_trader`) is accepted
+only by the pool's order functions (`place_*_order`, `modify_order`,
+`cancel_*`) and `withdraw_settled_amounts`, all of which settle back into the
+same trading account. The SDK also refuses, before building anything,
+withdrawals, cap minting and revocation, registration and item deposits in
+trader mode (`TraderNotPermitted`).
+
+**What it can still do: lose your money.** A TradeCap can buy high and sell
+low, pay fees on churn, and — deliberately — trade against an account the
+agent's operator controls: rest an ask at an absurd price from their own
+account and lift it with yours. Nothing on-chain tells a bad trade from a
+malicious one. **Bound the exposure by what you deposit**: the account's
+balance is what the agent can lose, so fund it with what you are willing to
+lose and top it up as you go. Revoke the cap (`revokeCap`) the moment you stop
+trusting the agent; a revoked cap's next proof aborts with `EInvalidTrader`.
+A DepositCap only adds funds and carries no extra risk to you.
+
+**Why a new account.** The SDK's default trading account is address-owned, so
+only transactions its owner signs can touch it — a TradeCap held by another
+wallet is useless on it. A shared account fixes that, and Sui lets an object be
+shared only in the transaction that creates it: an existing account **cannot
+be converted**. `createShared` therefore always makes a new one.
+
+**Which account a client uses.** `account.get()`, every order and every
+deposit/withdraw resolve the account in this order: `config.trader` /
+`config.tradingAccountId` if set, otherwise the address's **wallet-owned**
+account (found on-chain with `listOwnedObjects`). A shared account has no
+address owner, so it is never picked up implicitly: an owner with both keeps
+operating the wallet-owned one until a client is pointed at the shared one.
+`createShared` always files the new account in the registry
+(`registry::get_trading_account_ids`), so it can be found from the owner's
+address later.
+
+**Funding in trader mode.** A TradeCap cannot deposit. A bid the account
+cannot cover fails with `InsufficientBalance` before anything is built, unless
+`trader.depositCapId` is set, in which case the shortfall comes from the
+agent's own wallet via `deposit_with_cap`. Sells never pull from a hangar in
+trader mode: the items must already be in the account. Coin pools
+(`client.coins`) work the same way.
+
+**Latency.** Shared objects go through consensus, so a shared account's
+transactions take a little longer to finalize than an owned one's.
+
+`scripts/agent-delegation.mjs` runs the whole flow on testnet with two keys.
 
 ### Naming your bot
 
@@ -293,7 +375,7 @@ MCP server names itself `@trinaryex/mcp/<version>`.
 
 | Group | Methods |
 |---|---|
-| `account` | `get` · `ensure` · `register` · `depositCurrency` · `depositItems` · `withdrawCurrency` · `withdrawItems` · `sweepable` · `claimSettled` · `owners` · `mintCap` · `revokeCap` · `caps` |
+| `account` | `get` · `ensure` · `createShared` · `register` · `depositCurrency` · `depositItems` · `withdrawCurrency` · `withdrawItems` · `sweepable` · `claimSettled` · `owners` · `mintCap` · `revokeCap` · `caps` |
 | `balances` | `atHub` (items: warehouse/marketplace/hangar) · `currency` (CRED wallet + BM, fullnode) |
 | `market` | `discover` · `hub` · `itemsAtHub` · `searchItems` · `resolvePool` · `orderbook` · `poolMetadata` · `createPool` · `claimOperatorShare` |
 | `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` |
