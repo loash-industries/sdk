@@ -113,6 +113,8 @@ So an agent on `starter` that finds it needs to deliver a haul can `find_tools("
 | `trade-an-item` | `item`, `side`, `sender?` | Find the item and a hub, read the book and your fee rate, check balances, prepare the order, follow fills, claim proceeds |
 | `act-for-an-organization` | `orgId`, `sender`, `action?` | Find your seats, predict whether the action executes or becomes a proposal, and see a proposal through vote and execution |
 | `haul-cargo` | `role` (`lister` or `hauler`), `sender` | Post and collect a job, or find, accept and deliver one |
+| `delegate-trading-to-agent` | `owner`, `agent` | Create a shared trading account the agent trades with a trade cap and can't withdraw from; fund, stop and revoke it |
+| `set-up-agent-seat` | `orgId`, `sender`, `agent` | Create, arm and fund an Armature agent seat; pause, resume and reclaim it |
 
 **Resources** hold reference data that would be wasteful to repeat in every `tools/list`. None needs a key or the network.
 

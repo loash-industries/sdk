@@ -135,6 +135,77 @@ Display prices carry no fee; never size a trade from them alone.`,
 4. Move the cargo in game, then prepare_hauling_deliver at the destination before the deadline.
 5. hauling_actions is your to-do list throughout. Missing the deadline forfeits the collateral.`,
   },
+  {
+    name: 'delegate-trading-to-agent',
+    title: 'Delegate trading to an agent',
+    description:
+      'Give an agent a trade cap on a new shared trading account, while you keep deposits and withdrawals. The agent can trade but never withdraw.',
+    argsShape: {
+      owner: z.string().describe('Your address; you keep withdrawal.'),
+      agent: z.string().describe("The agent's address."),
+    },
+    tools: [
+      'prepare_account_create_shared',
+      'prepare_deposit_currency',
+      'prepare_limit_order',
+      'prepare_cancel_all_orders',
+      'account_caps',
+      'prepare_withdraw_currency',
+      'prepare_revoke_account_cap',
+    ],
+    render: (a) => `Owner ${a.owner} delegates trading to agent ${a.agent}.
+
+What it guarantees: the agent can place, modify and cancel orders and claim proceeds into the account, but cannot withdraw. Withdrawal needs the owner. What it does not: the agent can still lose the balance through bad trades, including trades against an account it controls. The amount you deposit is the limit.
+
+As the owner:
+1. prepare_account_create_shared with sender ${a.owner} and trader ${a.agent}. It needs a NEW account: an existing account is wallet-owned and cannot be shared. Pass depositCap: true only if the agent should top up from its own wallet; initialDeposit funds it in the same transaction. ${VERIFY}
+2. Note tradingAccountId and tradeCapId from the created objects. Fund it later with prepare_deposit_currency and that tradingAccountId.
+
+As the agent:
+3. Trade with the usual tools (e.g. prepare_limit_order) with sender ${a.agent} plus tradingAccountId and tradeCapId. A buy needs the balance already in the account unless you hold a deposit cap.
+
+To stop or wind down, as the owner:
+4. Cancel resting orders with prepare_cancel_all_orders: the agent with its tradeCapId, or the owner with tradingAccountId alone. Then the owner takes funds back with prepare_withdraw_currency and tradingAccountId.
+5. account_caps lists the caps on the account; prepare_revoke_account_cap with the trade cap's id cuts the agent off at once.`,
+  },
+  {
+    name: 'set-up-agent-seat',
+    title: 'Set up an agent seat',
+    description:
+      'Give an agent a budget inside an organization: a child unit it trades through alone, which the parent can fund, pause and take back.',
+    argsShape: {
+      orgId: z.string().describe('The parent organization or unit.'),
+      sender: z.string().describe('Your address, on the parent board.'),
+      agent: z.string().describe("The agent's address."),
+    },
+    tools: [
+      'prepare_org_enable_type',
+      'prepare_org_enable_send_coin_to_org',
+      'prepare_org_agent_seat_create',
+      'org_get',
+      'prepare_org_agent_seat_configure',
+      'prepare_org_agent_seat_fund',
+      'org_agent_seat_status',
+      'prepare_org_agent_seat_pause',
+      'prepare_org_agent_seat_resume',
+      'prepare_org_agent_seat_reclaim',
+    ],
+    render: (
+      a,
+    ) => `Agent seat for ${a.agent} under ${a.orgId}, set up by ${a.sender}.
+
+Enforced on-chain: the agent spends only the seat's own budget, cannot send it to a wallet or change the seat's rules, and the parent can pause it or remove the agent without the agent's vote. Not enforced: a funding schedule (top up by hand), any cap on order size or spend per period, and resting orders keep filling while paused. The budget is the limit.
+
+1. On the parent, once: enable CreateSubOU (prepare_org_enable_type) and sending coins to a unit (prepare_org_enable_send_coin_to_org). Either may come back "proposed"; see it through first.
+2. prepare_org_agent_seat_create with a name and metadataUri. You are the guardian unless you name one. On a multi-member board this is "proposed" until the board passes it.
+3. Wait until org_get on ${a.orgId} shows the new unit (the indexer can lag), and note its unitId.
+4. As the guardian, while still the seat's only member: prepare_org_agent_seat_configure with unitId and agent ${a.agent}. Set orderCooldownMs to rate-limit orders. It enables trading, opens the seat's trading account, locks the seat's rules and seats the agent last, in one transaction.
+5. prepare_org_agent_seat_fund moves budget from the parent's treasury to the seat.
+6. org_agent_seat_status shows the board, balances, cooldowns and whether the envelope holds.
+7. The agent trades through the seat's unit (seat = unitId) with the org trading tools.
+
+Kill switch: prepare_org_agent_seat_pause / prepare_org_agent_seat_resume. To take it back, prepare_org_agent_seat_reclaim with the agent's address (pause: true does both). ${VERIFY}`,
+  },
 ]
 
 export function registerPrompts(server: McpServer): void {
