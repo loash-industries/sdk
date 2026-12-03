@@ -812,4 +812,137 @@ export const readTools: ToolDef[] = [
     handler: async (ctx, args) =>
       ok(await ctx.readClient().fill(args.eventDigest)),
   },
+  {
+    name: 'market_hub_top_items',
+    title: 'Rank items at a hub',
+    description:
+      'The items traded at one trade hub over the last `days` (default 7, max 90), ranked by quote (CRED) volume: fills, units, volume (raw volumeRaw and human-readable volume), quote coin and last trade time. Use it to see what a hub actually trades before reading its books. Cached 30 s upstream. Voidwire only (NotOnGateway on the Trinary Exchange gateway). Costs 30 CU.',
+    kind: 'read',
+    sdkPath: 'market.hubTopItems',
+    inputShape: {
+      hubId: objectId.describe('Trade hub (storage unit) object id.'),
+      days: z
+        .number()
+        .int()
+        .positive()
+        .max(90)
+        .optional()
+        .describe('Look-back window in days (default 7, max 90).'),
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .max(50)
+        .optional()
+        .describe('Items to return (default 10, max 50).'),
+    },
+    handler: async (ctx, args) => {
+      const { hubId, ...opts } = args
+      return ok(await ctx.readClient().hubTopItems(hubId, opts))
+    },
+  },
+  {
+    name: 'market_pools',
+    title: 'List pools',
+    description:
+      'Every pool, oldest first — coin pools (Pool<Base, Quote>, baseType set) and item pools (MultiCoinPool, with the item assetId, its collection and the hub storageUnitId) — with quote type and when it was created. Filter by kind; page by passing nextCursor back as cursor (kind is ignored on a cursor request). Coin pools are listed on every tenant, item pools only on their hub’s. Voidwire only. Costs 30 CU per page.',
+    kind: 'read',
+    sdkPath: 'market.pools',
+    inputShape: {
+      kind: z
+        .enum(['coin', 'item'])
+        .optional()
+        .describe('Only coin pools or only item pools.'),
+      ...locationPagingShape,
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) => ok(await ctx.readClient().pools(args)),
+  },
+  {
+    name: 'market_pool_fee',
+    title: 'Read indexed pool fees',
+    description:
+      'A pool’s current taker and maker fee as indexed (1e9-scaled raw, plus decimal takerFeeRate / makerFeeRate). With tradingAccountId, `account` also carries that account’s fee class, tier, trailing turnover, turnover to the next tier, cancel retention and the active and staged fee schedules. Works for item and coin pools. orders_fees and coins_trade_params are the head-current on-chain reads; use those to size an order. Voidwire only. Costs 20 CU.',
+    kind: 'read',
+    sdkPath: 'market.poolFee',
+    inputShape: {
+      poolId: objectId.describe('Pool object id (item or coin pool).'),
+      tradingAccountId: objectId
+        .optional()
+        .describe('Also report this trading account’s tier and turnover.'),
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) => {
+      const { poolId, ...opts } = args
+      return ok(await ctx.readClient().poolFee(poolId, opts))
+    },
+  },
+  {
+    name: 'explore_leaderboard',
+    title: 'Rank players by volume',
+    description:
+      'Players (wallets — every trading account they own counts) ranked by CRED volume on item markets over a rolling 30 days: rank, character name, total/buy/sell volume (raw *Raw and human-readable), fills, most-traded item and last trade, plus a summary. Pass orgId to rank one organization’s members instead (every tier, including members with no trades). An hourly snapshot — generatedAt says when, expiresAt when it next refreshes. Page by passing nextCursor back as cursor. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'explore.leaderboard',
+    inputShape: {
+      orgId: objectId
+        .optional()
+        .describe(
+          'Rank this organization’s members; any unit id resolves to its root.',
+        ),
+      ...locationPagingShape,
+    },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().explore.leaderboard(args)),
+  },
+  {
+    name: 'explore_hub_leaderboard',
+    title: 'Rank trade hubs by volume',
+    description:
+      'Public trade hubs ranked by CRED volume over a rolling 30 days: fills, distinct traders, items traded, most-traded item and last trade, plus how many items have open sell (itemsForSale) and buy (itemsWanted) orders there right now. Private, unanchored and offline hubs are excluded; public hubs with no fill follow at zero volume. An hourly snapshot. Page by passing nextCursor back as cursor. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'explore.hubLeaderboard',
+    inputShape: { ...locationPagingShape },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().explore.hubLeaderboard(args)),
+  },
+  {
+    name: 'explore_search',
+    title: 'Search characters and organizations',
+    description:
+      'One search over character names (partial) and organizations (by name, or an exact organization or treasury id). Returns `characters` (characterId, address, name, tribeId) and `orgs` (each unit with its rootOrgId/rootName and depth: 0 the organization, 1 officers, 2+ members). Both groups by default, each capped at limit. Use characters_by_name for an exact-name lookup. Costs 100 CU.',
+    kind: 'read',
+    sdkPath: 'explore.search',
+    inputShape: {
+      query: z
+        .string()
+        .min(1)
+        .describe('A partial name, or an exact organization / treasury id.'),
+      characters: z
+        .boolean()
+        .optional()
+        .describe('Include characters (default true).'),
+      orgs: z
+        .boolean()
+        .optional()
+        .describe('Include organizations (default true).'),
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .max(50)
+        .optional()
+        .describe('Results per group (default 8, max 50).'),
+      enrichOrgs: z
+        .boolean()
+        .optional()
+        .describe(
+          'Add each organization’s imageUrl and description (costs a metadata lookup upstream).',
+        ),
+    },
+    handler: async (ctx, args) => {
+      const { query, ...opts } = args
+      return ok(await ctx.readClient().explore.search(query, opts))
+    },
+  },
 ]
