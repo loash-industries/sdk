@@ -8563,6 +8563,11 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
     "properties": {
+      "anchorOrgId": {
+        "description": "Anchor unit, always an editor. Default: the parent.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
       "depositPrincipals": {
         "description": "Defaults to the acting unit.",
         "items": {
@@ -8592,7 +8597,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "array",
       },
       "editPrincipals": {
-        "description": "Defaults to the acting unit’s parent (itself at the root).",
+        "description": "Extra editors beside the anchor.",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -8617,7 +8622,6 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
           ],
           "type": "object",
         },
-        "minItems": 1,
         "type": "array",
       },
       "orgId": {

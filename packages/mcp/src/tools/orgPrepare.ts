@@ -1295,7 +1295,7 @@ export const orgPrepareTools: ToolDef[] = [
     name: 'prepare_org_vault_init',
     title: 'Prepare: open shared storage for an organization',
     description:
-      'Register a receipt vault for the acting unit at a storage unit. Any board member of the acting unit may do this. Deposit and withdraw default to the acting unit; EDIT defaults to its PARENT, because a unit that governs its own access control can quietly widen it. At least one editor is required.' +
+      'Register a receipt vault for the acting unit at a storage unit. Any board member of the acting unit may do this. Deposit and withdraw default to the acting unit. The vault’s anchor organization is always an editor; it defaults to the acting unit’s PARENT (itself at the root), because a unit that governs its own access control can quietly widen it. editPrincipals adds editors beside the anchor.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'org.vault.init',
@@ -1311,11 +1311,13 @@ export const orgPrepareTools: ToolDef[] = [
         .array(vaultPrincipal)
         .optional()
         .describe('Defaults to the acting unit.'),
+      anchorOrgId: objectId
+        .optional()
+        .describe('Anchor unit, always an editor. Default: the parent.'),
       editPrincipals: z
         .array(vaultPrincipal)
-        .min(1)
         .optional()
-        .describe('Defaults to the acting unit’s parent (itself at the root).'),
+        .describe('Extra editors beside the anchor.'),
     },
     syntheticParams: ACTING_SYNTHETIC,
     handler: (ctx, args) =>
@@ -1328,6 +1330,7 @@ export const orgPrepareTools: ToolDef[] = [
           (await org(ctx, args)).vault.init({
             storageUnitId: args.storageUnitId,
             vaultConfigId: args.vaultConfigId,
+            anchorOrgId: args.anchorOrgId,
             depositPrincipals: principalsOf(args.depositPrincipals),
             withdrawPrincipals: principalsOf(args.withdrawPrincipals),
             editPrincipals: principalsOf(args.editPrincipals),
