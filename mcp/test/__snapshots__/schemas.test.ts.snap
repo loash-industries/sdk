@@ -2137,21 +2137,21 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "depositCap": {
-        "description": "Also mint a DepositCap for the trader so it can top the account up from its own wallet. Default false.",
+        "description": "Also give the agent a DepositCap. Default false.",
         "type": "boolean",
       },
       "initialDeposit": {
-        "description": "CRED base units (6 decimals) to deposit from the sender’s wallet into the new account — the most the agent can lose.",
+        "description": "CRED base units to deposit from your wallet.",
         "pattern": "^\\d+$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign the result.",
+        "description": "Address that will sign; the transaction is built for it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "trader": {
-        "description": "The agent’s address; it receives the TradeCap (and DepositCap).",
+        "description": "The agent’s address.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2171,7 +2171,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2186,12 +2186,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2212,7 +2212,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2237,12 +2237,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2264,7 +2264,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2284,12 +2284,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2332,7 +2332,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2349,12 +2349,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2374,7 +2374,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2394,12 +2394,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2419,7 +2419,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2449,12 +2449,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2475,7 +2475,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2500,12 +2500,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2521,7 +2521,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2557,12 +2557,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2627,7 +2627,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2649,7 +2649,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2708,12 +2708,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2736,7 +2736,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2779,12 +2779,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2806,7 +2806,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2836,12 +2836,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2929,7 +2929,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -2996,7 +2996,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3043,7 +3043,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3389,7 +3389,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3442,12 +3442,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3471,7 +3471,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3507,12 +3507,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3550,7 +3550,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3570,7 +3570,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "depositCapId": {
-        "description": "DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.",
+        "description": "Your DepositCap on it.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3594,12 +3594,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradeCapId": {
-        "description": "TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.",
+        "description": "Your TradeCap on it (trader mode).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.",
+        "description": "Shared account to trade (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -8150,7 +8150,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -8175,7 +8175,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -8219,7 +8219,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "tradingAccountId": {
-        "description": "Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.",
+        "description": "Shared account you own (default: yours).",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },

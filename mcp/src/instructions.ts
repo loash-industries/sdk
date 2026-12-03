@@ -18,6 +18,11 @@ Prepared transactions
 - Before signing: decode the bytes, check the Move call targets equal intent.targets, bound the spend by intent.worstCaseSpend, then dry-run. Sign promptly; pinnedObjects are the object versions the build used.
 - prepared:false is an answer, not an error: nothing needs doing, or there is no permitted path, and reason says which.
 
+Shared trading accounts (delegating trading to an agent)
+- prepare_account_create_shared (owner) makes a NEW shared trading account and sends a TradeCap to the agent's address. A wallet-owned account cannot be converted.
+- The agent passes tradingAccountId + tradeCapId to the trading prepare tools, with its own sender. Its proofs come from the TradeCap; it cannot withdraw, and a bid the account cannot cover is refused unless depositCapId is given. It can still lose what the account holds through bad trades: the owner's deposit is the exposure.
+- The owner passes tradingAccountId alone to deposit, withdraw or revoke caps on the shared account.
+
 Organizations
 - orgId is any unit id in the organization's tree; the whole tree resolves.
 - seat is the unit you act THROUGH (whose board votes); by default your highest-authority seat. unitId is the unit you act ON; a parent's board can act on a child it does not sit on.

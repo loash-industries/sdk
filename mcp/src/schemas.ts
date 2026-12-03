@@ -53,16 +53,14 @@ export const senderShape = {
 }
 
 /**
- * Operate a SHARED trading account (one made by
- * prepare_account_create_shared) as its owner, instead of the sender's
- * wallet-owned account.
+ * Operate a SHARED trading account (prepare_account_create_shared) as its
+ * owner, instead of the sender's wallet-owned one. The server instructions
+ * explain shared accounts once; these descriptions stay short.
  */
 export const accountTargetShape = {
   tradingAccountId: objectId
     .optional()
-    .describe(
-      'Shared trading account to operate as its owner (from prepare_account_create_shared). Omit for the sender’s own wallet-owned account.',
-    ),
+    .describe('Shared account you own (default: yours).'),
 }
 
 /**
@@ -72,19 +70,11 @@ export const accountTargetShape = {
 export const traderShape = {
   tradingAccountId: objectId
     .optional()
-    .describe(
-      'Shared trading account to trade. Alone: the sender is its owner. With tradeCapId: the sender is an agent trading it by TradeCap.',
-    ),
+    .describe('Shared account to trade (default: yours).'),
   tradeCapId: objectId
     .optional()
-    .describe(
-      'TradeCap the sender holds on tradingAccountId (trader mode): orders prove with generate_proof_as_trader, nothing is withdrawn, and a bid the account cannot cover fails unless depositCapId is given.',
-    ),
-  depositCapId: objectId
-    .optional()
-    .describe(
-      'DepositCap the sender holds on tradingAccountId (trader mode): tops a short bid up from the sender’s wallet via deposit_with_cap.',
-    ),
+    .describe('Your TradeCap on it (trader mode).'),
+  depositCapId: objectId.optional().describe('Your DepositCap on it.'),
 }
 
 export const hubAssetShape = {

@@ -154,26 +154,20 @@ export const prepareTools: ToolDef[] = [
     name: 'prepare_account_create_shared',
     title: 'Prepare: shared trading account for an agent',
     description:
-      'Build the owner-side on-ramp for delegating trading to an agent, in one transaction: create a NEW trading account owned by the sender, mint a TradeCap to `trader` (optionally a DepositCap too), optionally fund it with `initialDeposit` CRED from the sender’s wallet, register it, and make it a shared object. The agent then trades it with the trading prepare tools by passing tradingAccountId + tradeCapId as its own sender. A TradeCap cannot withdraw (trading_account::withdraw* require the owner or a WithdrawCap), but the agent CAN lose what the account holds through bad trades, including trades against an account its operator controls — bound the exposure by how much you deposit. Revoke with prepare_revoke_account_cap (pass tradingAccountId). An existing wallet-owned account cannot be converted: Sui only shares an object in the transaction that creates it. Shared objects go through consensus, so trades are slightly slower. Read the new account and cap ids from the executed transaction’s created objects.' +
+      'Build the owner side of delegating trading to an agent: one transaction that creates a NEW shared trading account owned by the sender, sends `trader` a TradeCap (and a DepositCap if asked), funds it with initialDeposit CRED, and registers it. The TradeCap cannot withdraw, but the agent can lose what the account holds, so the deposit is the exposure. Revoke with prepare_revoke_account_cap + tradingAccountId. Read the new ids from the executed transaction’s created objects.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.createShared',
     inputShape: {
       ...senderShape,
-      trader: suiAddress.describe(
-        'The agent’s address; it receives the TradeCap (and DepositCap).',
-      ),
+      trader: suiAddress.describe('The agent’s address.'),
       depositCap: z
         .boolean()
         .optional()
-        .describe(
-          'Also mint a DepositCap for the trader so it can top the account up from its own wallet. Default false.',
-        ),
+        .describe('Also give the agent a DepositCap. Default false.'),
       initialDeposit: u64
         .optional()
-        .describe(
-          'CRED base units (6 decimals) to deposit from the sender’s wallet into the new account — the most the agent can lose.',
-        ),
+        .describe('CRED base units to deposit from your wallet.'),
     },
     handler: (ctx, args) =>
       prepared(
@@ -204,7 +198,7 @@ export const prepareTools: ToolDef[] = [
     name: 'prepare_mint_account_cap',
     title: 'Prepare: mint trading account capability',
     description:
-      'Build a mint of a capability on the sender’s trading account, transferred to recipient (default: the sender). "trade" yields trade proofs, "deposit" / "withdraw" move funds in / out. Caps matter for accounts owned by an object or shared; a wallet-owned account can only be used in transactions its owner signs, so a cap does NOT let another wallet trade it — to delegate trading to an agent, use prepare_account_create_shared. Pass tradingAccountId to mint on a shared account you own. Revoke with prepare_revoke_account_cap; list with account_caps.' +
+      'Build a mint of a capability on the sender’s trading account, transferred to recipient (default: the sender). "trade" yields trade proofs, "deposit" / "withdraw" move funds in / out. Caps matter for accounts owned by an object or shared; a wallet-owned account can only be used in transactions its owner signs, so a cap does NOT let another wallet trade it — use prepare_account_create_shared for that. Revoke with prepare_revoke_account_cap; list with account_caps.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.mintCap',
@@ -242,7 +236,7 @@ export const prepareTools: ToolDef[] = [
     name: 'prepare_revoke_account_cap',
     title: 'Prepare: revoke trading account capability',
     description:
-      'Build a revocation of a Trade/Deposit/WithdrawCap from the sender’s trading account allow-list, by cap id (from account_caps.allowListed). Pass tradingAccountId to revoke an agent’s cap on a shared account you own. Owner-only; the revoked cap object still exists but no longer works. Aborts on-chain when the id is not listed.' +
+      'Build a revocation of a Trade/Deposit/WithdrawCap from the sender’s trading account allow-list, by cap id (from account_caps.allowListed). Owner-only; the revoked cap object still exists but no longer works. Aborts on-chain when the id is not listed.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.revokeCap',
@@ -442,7 +436,7 @@ export const prepareTools: ToolDef[] = [
     name: 'prepare_limit_order',
     title: 'Prepare: limit order',
     description:
-      'Build a limit order: creates the trading account if missing, deposits only the deficit, and places the order — one atomic transaction. To trade a shared account as an agent, pass tradingAccountId + tradeCapId: the order proves with the TradeCap, nothing is deposited from the hangar, and a bid the account cannot cover fails unless depositCapId is given.' +
+      'Build a limit order: creates the trading account if missing, deposits only the deficit, and places the order — one atomic transaction.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.limit',
