@@ -2,16 +2,13 @@ name: Validate MCP against this commit's SDK
 
 # The MCP package wraps the SDK's public client surface, and in this repository
 # the two change together: a PR that adds SDK methods adds their tools in the
-# same diff. Validating `mcp/` against the PUBLISHED @trinaryex/sdk (what a
-# plain `npm ci` installs) therefore fails every such PR on exports that only
-# exist on the branch — and on `main` it would grade the MCP against the
-# release being replaced rather than the one it ships with.
+# same diff. So the MCP is validated against the SDK at the checked-out commit,
+# never against a published version.
 #
-# So this builds the SDK at the checked-out commit and copies it into
-# mcp/node_modules (`npm run link:sdk`, the same step as local development)
-# before running the usual checks. The published-dependency path is still
-# exercised where it matters: `publish-mcp` builds the released package against
-# the SDK version it pins from npm.
+# Both are npm workspaces of this repository: `npm ci` at the root links
+# packages/sdk (and the packages it is built from) into node_modules, and
+# `npm run build:sdk` builds them, so the MCP's type check, tests and parity
+# gate see exactly this commit's SDK.
 #
 # Job names match the shared js-validate-code workflow, so callers keep their
 # check names (`validate-mcp / linters`, `validate-mcp / unit-tests (test:cov)`).
@@ -43,27 +40,23 @@ jobs:
         with:
           node-version: ${{ inputs.node_version }}
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      - name: Build this commit's SDK and link it into mcp/
+      - name: Install the workspace and build this commit's SDK
         run: |
           npm ci --no-audit --no-fund
-          npm run build
-          npm ci --no-audit --no-fund --prefix mcp
-          npm run link:sdk --prefix mcp
+          npm run build:sdk
 
       - name: Run eslint
-        working-directory: mcp
+        working-directory: packages/mcp
         run: npm run lint:check
 
       - name: Run prettier
-        working-directory: mcp
+        working-directory: packages/mcp
         run: npm run prettier:check
 
       - name: Type Check
-        working-directory: mcp
+        working-directory: packages/mcp
         run: npm run tscheck
 
   unit-tests:
@@ -83,19 +76,15 @@ jobs:
         with:
           node-version: ${{ inputs.node_version }}
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mcp/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      - name: Build this commit's SDK and link it into mcp/
+      - name: Install the workspace and build this commit's SDK
         run: |
           npm ci --no-audit --no-fund
-          npm run build
-          npm ci --no-audit --no-fund --prefix mcp
-          npm run link:sdk --prefix mcp
+          npm run build:sdk
 
       - name: Run ${{ matrix.test }}
-        working-directory: mcp
+        working-directory: packages/mcp
         run: npm run ${{ matrix.test }}
 
       - name: Test report
@@ -103,7 +92,7 @@ jobs:
         if: success() || failure()
         with:
           name: Tests report (MCP ${{ matrix.test }})
-          path: mcp/junit.xml
+          path: packages/mcp/junit.xml
           reporter: jest-junit
           fail-on-empty: "false"
 
@@ -113,5 +102,26 @@ jobs:
         with:
           name: mcp-tests-artifacts
           path: |
-            mcp/coverage/
-            mcp/junit.xml
+            packages/mcp/coverage/
+            packages/mcp/junit.xml
+
+  # The image builds the SDK packages and the server from the repository root;
+  # build it on every PR so a layout change cannot break the release's image
+  # build unnoticed. Built, not pushed.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build the MCP image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: packages/mcp/Dockerfile
+          push: false
