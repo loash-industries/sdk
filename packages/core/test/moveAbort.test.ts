@@ -216,3 +216,58 @@ describe('Armature aborts', () => {
     expect(d.resolution).toBe('resolved')
   })
 })
+
+describe('Cycle 8 aborts', () => {
+  const abort = (module: string, code: number) =>
+    `Move Runtime Abort. Location: ${PKG}::${module}::f (function index 1) at offset 2, Abort Code: ${code} in command 0`
+
+  it('explains the exchange-wide halt and says what still works', () => {
+    const d = explainMoveAbortDetailed(abort('fee_policy', 15))!
+    expect(d.constant).toBe('ETradingHalted')
+    expect(d.explanation).toMatch(/halted exchange-wide/)
+    expect(d.explanation).toMatch(
+      /cancels, deposits and withdrawals still work/,
+    )
+  })
+
+  it('tells the caller what to do about a disabled package version', () => {
+    expect(explainMoveAbort(abort('fee_policy', 18))).toMatch(
+      /update the SDK.*\(EPackageVersionDisabled\)$/,
+    )
+    for (const m of ['pool', 'multicoin_pool']) {
+      expect(explainMoveAbort(abort(m, 11))).toMatch(
+        /update_pool_allowed_versions/,
+      )
+    }
+  })
+
+  it('explains the clean_expired_orders batch cap and the order value overflow', () => {
+    for (const m of ['pool', 'multicoin_pool']) {
+      expect(explainMoveAbortDetailed(abort(m, 22))!.explanation).toMatch(
+        /at most 100/,
+      )
+    }
+    expect(explainMoveAbortDetailed(abort('order_info', 9))!.constant).toBe(
+      'EOrderValueOverflow',
+    )
+  })
+
+  it('catalogs the new fee_policy codes 13–18 and the Armature version gate', () => {
+    expect(
+      [13, 14, 15, 16, 17, 18].map(
+        (c) => MOVE_ABORT_CATALOG['fee_policy'][c].name,
+      ),
+    ).toEqual([
+      'ENoStagedPoolFeeClass',
+      'EPoolFeeClassNotYetEffective',
+      'ETradingHalted',
+      'ENoPinnedAdapter',
+      'EAdapterUpgradeCapMismatch',
+      'EPackageVersionDisabled',
+    ])
+    expect(MOVE_ABORT_CATALOG['version'][0].name).toBe('EVersionRetired')
+    expect(MOVE_ABORT_CATALOG['ou_receipt_vault'][16].name).toBe(
+      'EAnchorRequired',
+    )
+  })
+})
