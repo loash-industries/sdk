@@ -4,6 +4,7 @@ import type { RequestContext } from './context.js'
 import { preparedOutputListedShape } from './prepare.js'
 import { fail } from './result.js'
 import { metaTools } from './discovery.js'
+import { SERVER_INSTRUCTIONS } from './instructions.js'
 import { toolsForMode } from './registry.js'
 import { selectTools } from './toolsets.js'
 import type { ToolDef } from './tools/types.js'
@@ -30,10 +31,10 @@ function assertTenant(ctx: RequestContext, args: { tenant?: unknown }): void {
  * shared registry a second tenant could read them out of.
  */
 export function createServer(ctx: RequestContext): McpServer {
-  const server = new McpServer({
-    name: '@trinaryex/mcp',
-    version: packageVersion(),
-  })
+  const server = new McpServer(
+    { name: '@trinaryex/mcp', version: packageVersion() },
+    { instructions: SERVER_INSTRUCTIONS },
+  )
 
   // Everything this request may run (prepare tools only off a read-only
   // server), and the part of it the request's toolsets list.
@@ -62,8 +63,9 @@ export function createServer(ctx: RequestContext): McpServer {
         ...(tool.kind === 'prepare'
           ? { outputSchema: preparedOutputListedShape }
           : {}),
+        // No annotations.title: it would repeat the top-level title on
+        // every tool.
         annotations: {
-          title: tool.title,
           // Both kinds are read-only with respect to the world: prepare tools
           // build bytes and submit nothing. The act boundary lives in the
           // caller, at signing time.
@@ -85,7 +87,6 @@ export function createServer(ctx: RequestContext): McpServer {
         description: meta.description,
         inputSchema: meta.inputShape,
         annotations: {
-          title: meta.title,
           readOnlyHint: true,
           openWorldHint: meta.name === 'call_tool',
         },
