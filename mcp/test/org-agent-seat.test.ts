@@ -6,6 +6,7 @@ import {
   orgAgentSeatPrepareTools,
   orgAgentSeatReadTools,
 } from '../src/tools/orgAgentSeat.js'
+import { toolsetOf } from '../src/toolsets.js'
 
 /**
  * The agent-seat tools: names on the prefixes a toolset keys on, arguments
@@ -60,6 +61,13 @@ describe('agent-seat tool surface', () => {
     for (const t of orgAgentSeatPrepareTools) {
       expect(names).not.toContain(t.name)
     }
+  })
+
+  it('writes are the orgs:agents toolset, the read is in orgs', () => {
+    for (const t of orgAgentSeatPrepareTools) {
+      expect(toolsetOf(t)).toBe('orgs:agents')
+    }
+    for (const t of orgAgentSeatReadTools) expect(toolsetOf(t)).toBe('orgs')
   })
 
   it('configure says what the chain does NOT enforce', () => {

@@ -89,7 +89,7 @@ Display prices carry no fee; never size a trade from them alone.`,
 1. Map the tree: org_get. Every answer that follows is per unit, not per organization.
 2. Find your boards: org_seats with your address. The first seat is your highest authority, and it is the default "seat" for writes.
 3. Predict the outcome: org_governance on the seat shows each proposal type's config. Your vote alone passes an action only when boardSize × quorum ≤ 10000 and executionDelayMs is 0.
-4. Find the tool for the action: find_tools with toolset orgs:write, orgs:treasury, orgs:storage or orgs:admin.
+4. Find the tool for the action: find_tools with toolset orgs:write, orgs:treasury, orgs:storage, orgs:admin or orgs:agents.
 5. Prepare it with seat (the unit you act through) and, if different, unitId (the unit you act on).
 6. Read intent.outcome:
    - "executed": signing does the action.

@@ -3449,7 +3449,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
@@ -3460,7 +3460,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3469,12 +3469,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3502,7 +3502,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
@@ -3516,17 +3516,17 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3558,22 +3558,22 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3596,22 +3596,22 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3638,12 +3638,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3651,12 +3651,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "boolean",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
@@ -3679,22 +3679,22 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "metadataIpfs": {
-        "description": "IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.",
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
         "minLength": 1,
         "type": "string",
       },
       "orgId": {
-        "description": "Organization object id — the root or any unit in its tree.",
+        "description": "Organization id: the root or any unit in its tree.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "seat": {
-        "description": "Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.",
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },
       "sender": {
-        "description": "Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.",
+        "description": "Address that will sign; its board seats are resolved.",
         "pattern": "^0x[0-9a-fA-F]{1,64}$",
         "type": "string",
       },

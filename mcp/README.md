@@ -61,7 +61,7 @@ Add `?tenant=` to read one EVE Frontier world, e.g. `POST /mcp?tenant=liminality
 
 ### Choosing toolsets
 
-The server offers about 200 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 83k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
+The server offers about 200 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 87k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
 
 ```
 POST /mcp?toolsets=markets:write,hauling
@@ -84,7 +84,8 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 | `orgs:treasury` | Organization money: treasury payments, trading as the organization, its own currency | 21k |
 | `orgs:storage` | Organization shared storage: vault init, deposit, withdraw, grant, revoke, rekey | 10k |
 | `orgs:admin` | Organization setup: proposal types and bypasses, sub-units and lifecycle, freeze, upgrades | 21k |
-| `all` | Everything | 83k |
+| `orgs:agents` | Agent seats: give an agent a budget and keep a kill switch (create, arm, fund, pause, resume, reclaim) | 10k |
+| `all` | Everything | 87k |
 
 A write toolset includes its domain's reads (`hauling:write` brings `hauling`), and the token figures include them. On a server run with `TRIEX_MCP_MODE=read`, write toolsets list their reads only. Toolsets only filter: a tool has the same name in all of them.
 
