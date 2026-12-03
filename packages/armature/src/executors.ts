@@ -1,6 +1,6 @@
 import type { Transaction } from '@mysten/sui/transactions'
 
-import { CLOCK_ID } from '../config'
+import { CLOCK_ID } from '@trinaryex/core'
 import type { ArmaturePkgs } from './actions'
 import { DEFAULT_SLOT_TYPES } from './actions'
 import { normalizeMoveType } from './governance'
@@ -8,7 +8,7 @@ import type { OuProposalAction } from './harness'
 import { appendTransferAssets } from './lifecycle'
 import type { CompositeStep } from './plan'
 import { readTypeName } from './proposals'
-import type { OrgNode } from './types'
+import type { OrgNode } from '@trinaryex/core'
 import { appendUpgradeExecution, type UpgradeBuild } from './upgrade'
 
 /**

@@ -3,60 +3,13 @@ import { Transaction } from '@mysten/sui/transactions'
 import type { TransactionObjectArgument } from '@mysten/sui/transactions'
 import { normalizeStructTag, normalizeSuiAddress } from '@mysten/sui/utils'
 
-import type { BookLevel } from '../book'
-import { TriexClientError, TriexError } from '../errors'
-import { executeAndNormalize, findCreatedObject } from '../execute'
-import type { NormalizedExecution } from '../execute'
-import { GTC_EXPIRE } from '../money'
-import { getWalletCurrencyBalance } from '../onchain'
-import type { IndexerClient } from '../queries'
-import {
-  withdrawAllCoin,
-  withdrawCoin,
-  depositCoin,
-  depositCoinWithCap,
-} from '../transactions'
-import type { TriexClient } from '../TriexClient'
-import type { FillsPage, PackageIds, TxResult } from '../types'
-import { depositCoinDeficit, prepareCoinInput } from './funding'
-import {
-  COIN_MAX_FILLS,
-  COIN_MAX_PRICE,
-  COIN_MIN_PRICE,
-  COIN_POOL_CREATION_FEE,
-  coinMinOrderQuantity,
-  computeCoinBidDeposit,
-  conservativeBidFeeRate,
-  estimateCoinMarketOrder,
-} from './money'
-import type { CoinMarketEstimate } from './money'
-import {
-  dryRunCoinQuantityOut,
-  fetchCoinAccountOrders,
-  fetchCoinBookSide,
-  fetchCoinPoolAccount,
-  fetchCoinPoolTypes,
-  fetchCoinTradeParams,
-  getTradingAccountCoinBalance,
-  resolveCoinPoolId,
-} from './onchain'
-import type { CoinBookOrder, CoinPoolAccount, CoinTradeParams } from './onchain'
-import {
-  cancelAllCoinOrders,
-  cancelCoinOrder,
-  cancelCoinOrders,
-  createPermissionlessCoinPool,
-  currencyObjectId,
-  modifyCoinOrder,
-  placeCoinLimitOrder,
-  placeCoinMarketOrder,
-  swapExactBaseForQuote,
-  swapExactQuoteForBase,
-  foldPendingCoinTurnover,
-  withdrawSettledCoinAmounts,
-  zeroCoin,
-} from './transactions'
 import type {
+  BookLevel,
+  NormalizedExecution,
+  IndexerClient,
+  FillsPage,
+  PackageIds,
+  TxResult,
   CoinAccountParams,
   CoinAccountTradePage,
   CoinFillsParams,
@@ -93,7 +46,59 @@ import type {
   CoinWithdrawParams,
   CreateCoinPoolParams,
   CreateCoinPoolResult,
-} from './types'
+} from '@trinaryex/core'
+import {
+  TriexClientError,
+  TriexError,
+  executeAndNormalize,
+  findCreatedObject,
+  GTC_EXPIRE,
+} from '@trinaryex/core'
+import {
+  getWalletCurrencyBalance,
+  withdrawAllCoin,
+  withdrawCoin,
+  depositCoin,
+  depositCoinWithCap,
+  depositCoinDeficit,
+  prepareCoinInput,
+  COIN_MAX_FILLS,
+  COIN_MAX_PRICE,
+  COIN_MIN_PRICE,
+  COIN_POOL_CREATION_FEE,
+  coinMinOrderQuantity,
+  computeCoinBidDeposit,
+  conservativeBidFeeRate,
+  estimateCoinMarketOrder,
+  dryRunCoinQuantityOut,
+  fetchCoinAccountOrders,
+  fetchCoinBookSide,
+  fetchCoinPoolAccount,
+  fetchCoinPoolTypes,
+  fetchCoinTradeParams,
+  getTradingAccountCoinBalance,
+  resolveCoinPoolId,
+  cancelAllCoinOrders,
+  cancelCoinOrder,
+  cancelCoinOrders,
+  createPermissionlessCoinPool,
+  currencyObjectId,
+  modifyCoinOrder,
+  placeCoinLimitOrder,
+  placeCoinMarketOrder,
+  swapExactBaseForQuote,
+  swapExactQuoteForBase,
+  foldPendingCoinTurnover,
+  withdrawSettledCoinAmounts,
+  zeroCoin,
+} from '@trinaryex/markets'
+import type { TriexClient } from '../TriexClient'
+import type {
+  CoinMarketEstimate,
+  CoinBookOrder,
+  CoinPoolAccount,
+  CoinTradeParams,
+} from '@trinaryex/markets'
 
 /** Max coin types per `/v1/coins` filter (the gateway 400s above it). */
 const MAX_COIN_TYPES = 200

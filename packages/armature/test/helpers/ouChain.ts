@@ -6,7 +6,7 @@ import {
   OuBcs,
   type ProposalConfig,
   TypeSlotFieldBcs,
-} from '../../src/armature/governance'
+} from '../../src/governance'
 
 /**
  * A fake fullnode for cycle-7 OUs: the OU root (BCS), its `TypeSlot` dynamic

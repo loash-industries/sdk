@@ -1,7 +1,7 @@
 import type { Argument } from '@mysten/sui/transactions'
 import { Transaction } from '@mysten/sui/transactions'
 
-import { CLOCK_ID } from '../config'
+import { CLOCK_ID } from '@trinaryex/core'
 
 /**
  * Pure PTB builders for the `armature` framework — the primitives every

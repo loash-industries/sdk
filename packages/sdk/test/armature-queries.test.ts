@@ -1,8 +1,11 @@
 import { jest } from '@jest/globals'
-import { IndexerClient } from '../src/queries'
+import {
+  IndexerClient,
+  TriexClientError,
+  TriexError,
+  iterateOrgDirectory,
+} from '@trinaryex/core'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
-import { TriexClientError, TriexError } from '../src/errors'
-import { iterateOrgDirectory } from '../src/paging'
 
 const ORG = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
 const OFFICERS =

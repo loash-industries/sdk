@@ -12,21 +12,18 @@ import { fromBase64, normalizeStructTag } from '@mysten/sui/utils'
 
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 import { TriexClient } from '../src/TriexClient'
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
-import { TriexError } from '../src/errors'
+import { STILLNESS_PACKAGE_IDS, TriexError } from '@trinaryex/core'
 import {
   COIN_POOL_CREATION_FEE,
   computeCoinBidDeposit,
   estimateCoinMarketOrder,
-} from '../src/coins/money'
-import {
   CoinBalancesBcs,
   CoinFeeScheduleBcs,
   CoinOrderBcs,
   CoinOrderPageBcs,
   CoinPoolAccountBcs,
-} from '../src/coins/onchain'
-import { currencyObjectId } from '../src/coins/transactions'
+  currencyObjectId,
+} from '@trinaryex/markets'
 
 const IDS = STILLNESS_PACKAGE_IDS
 const OWNER = '0x' + 'ab'.repeat(32)

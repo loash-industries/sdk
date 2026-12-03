@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import type { ProposalConfig } from './governance'
-import { normalizeMoveType } from './governance'
+import type { ProposalConfig } from './governanceBase'
+import { normalizeMoveType } from './governanceBase'
 
 /**
  * Zod schemas for the Armature (organizations & governance) indexer surface,

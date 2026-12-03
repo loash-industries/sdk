@@ -7,9 +7,13 @@ import {
   parseStructTag,
 } from '@mysten/sui/utils'
 
-import { TriexClientError, TriexError } from '../errors'
+import {
+  TriexClientError,
+  TriexError,
+  COIN_ORDER_STATUS,
+} from '@trinaryex/core'
 import { serializeBalanceKey } from '../onchain'
-import type { PackageIds } from '../types'
+import type { PackageIds, CoinBookOrder } from '@trinaryex/core'
 import {
   coinPoolView,
   getCoinPoolIdByAsset,
@@ -17,6 +21,11 @@ import {
 } from './transactions'
 import type { CoinPoolTypes } from './transactions'
 import type { CoinFeeRates } from './money'
+
+// Declared in core, where the indexer types that embed them live; re-exported
+// here so this module still names everything a coin-book read returns.
+export { COIN_ORDER_STATUS }
+export type { CoinBookOrder }
 
 /**
  * Fullnode reads for coin pools. The coin-pool indexer routes are not on the
@@ -89,37 +98,6 @@ export const CoinFeeScheduleBcs = bcs.struct('FeeSchedule', {
 })
 
 // ─── Domain shapes ───────────────────────────────────────────────────────────
-
-/** Order status codes (`constants::LIVE` … `EXPIRED`). */
-export const COIN_ORDER_STATUS = [
-  'live',
-  'partially_filled',
-  'filled',
-  'canceled',
-  'expired',
-] as const
-
-/** One resting coin-pool order (raw units). */
-export interface CoinBookOrder {
-  /** Move `u128` order id as a decimal string (exceeds 2^53). */
-  orderId: string
-  tradingAccountId: string
-  isBid: boolean
-  /** Raw 1e9-scaled price. */
-  price: bigint
-  /** Original quantity (base). */
-  quantity: bigint
-  filledQuantity: bigint
-  remainingQuantity: bigint
-  /** Epoch ms; MAX_U64 = good-til-cancelled. */
-  expireTimestamp: bigint
-  /** Maker rate snapshotted at placement, whole basis points. */
-  makerFeeBps: number
-  cancelRetentionBps: number
-  status: (typeof COIN_ORDER_STATUS)[number] | 'unknown'
-  /** Sui epoch the order was placed in. */
-  epoch: bigint
-}
 
 export function toCoinBookOrder(
   o: ReturnType<typeof CoinOrderBcs.parse>,

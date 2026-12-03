@@ -3,7 +3,10 @@ import type {
   TransactionResult,
   TransactionObjectArgument,
 } from '@mysten/sui/transactions'
-import type { PackageIds } from './types'
+import type { PackageIds, TradingAccountCapKind } from '@trinaryex/core'
+
+// Declared in core next to the account types that embed it.
+export type { TradingAccountCapKind }
 
 /**
  * Pure PTB builders for CLOB item (multicoin) trading (Move contracts:
@@ -102,9 +105,6 @@ export function shareTradingAccount(
 }
 
 // ─── Capabilities & proofs ───────────────────────────────────────────────────
-
-/** Which `trading_account` capability to mint. */
-export type TradingAccountCapKind = 'trade' | 'deposit' | 'withdraw'
 
 /**
  * `trading_account::mint_{trade,deposit,withdraw}_cap(bm)` → the new cap

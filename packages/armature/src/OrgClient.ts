@@ -3,10 +3,28 @@ import { Transaction as SuiTransaction } from '@mysten/sui/transactions'
 import type { Transaction } from '@mysten/sui/transactions'
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
-import { TriexClientError, TriexError } from '../errors'
-import { executeAndNormalize } from '../execute'
-import type { IndexerClient } from '../queries'
-import type { PackageIds, TransactionExecutor, TxResult } from '../types'
+import {
+  TriexClientError,
+  TriexError,
+  executeAndNormalize,
+  computeBidQuoteDeposit,
+  GTC_EXPIRE,
+} from '@trinaryex/core'
+import type {
+  IndexerClient,
+  PackageIds,
+  TransactionExecutor,
+  TxResult,
+  OrderSide,
+  HubDaoVault,
+  Org,
+  OrgNode,
+  OrgSeat,
+  OuExecContext,
+  ProposalSummary,
+  VaultPrincipal,
+  VaultRole,
+} from '@trinaryex/core'
 import {
   addMembersAction,
   type ArmaturePkgs,
@@ -123,12 +141,10 @@ import {
   sendSmallPaymentAction,
   type TreasuryCoinBalance,
 } from './treasury'
-import { computeBidQuoteDeposit, GTC_EXPIRE } from '../money'
 import {
   getPoolTradingFees,
   getTradingAccountCurrencyBalance,
-} from '../onchain'
-import type { OrderSide } from '../types'
+} from '@trinaryex/markets'
 import {
   execContextFor,
   flattenOrg,
@@ -136,16 +152,6 @@ import {
   resolveSeat,
   seatsFor,
 } from './tree'
-import type {
-  HubDaoVault,
-  Org,
-  OrgNode,
-  OrgSeat,
-  OuExecContext,
-  ProposalSummary,
-  VaultPrincipal,
-  VaultRole,
-} from './types'
 import type { UpgradeBuild } from './upgrade'
 import { OrgAgentSeatApi } from './agentSeat'
 import {

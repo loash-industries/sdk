@@ -21,7 +21,41 @@ import type {
   CoinRecentTradeSchema,
   CoinTreasuryHoldingSchema,
 } from './schemas'
-import type { CoinBookOrder } from './onchain'
+
+// ─── On-chain order shape ────────────────────────────────────────────────────
+// Read from the chain by `@trinaryex/markets` (coins/onchain), declared here
+// because `CoinOrderbook` below embeds it.
+
+/** Order status codes (`constants::LIVE` … `EXPIRED`). */
+export const COIN_ORDER_STATUS = [
+  'live',
+  'partially_filled',
+  'filled',
+  'canceled',
+  'expired',
+] as const
+
+/** One resting coin-pool order (raw units). */
+export interface CoinBookOrder {
+  /** Move `u128` order id as a decimal string (exceeds 2^53). */
+  orderId: string
+  tradingAccountId: string
+  isBid: boolean
+  /** Raw 1e9-scaled price. */
+  price: bigint
+  /** Original quantity (base). */
+  quantity: bigint
+  filledQuantity: bigint
+  remainingQuantity: bigint
+  /** Epoch ms; MAX_U64 = good-til-cancelled. */
+  expireTimestamp: bigint
+  /** Maker rate snapshotted at placement, whole basis points. */
+  makerFeeBps: number
+  cancelRetentionBps: number
+  status: (typeof COIN_ORDER_STATUS)[number] | 'unknown'
+  /** Sui epoch the order was placed in. */
+  epoch: bigint
+}
 
 // ─── Indexer shapes (inferred from the pinned wire schemas) ─────────────────
 

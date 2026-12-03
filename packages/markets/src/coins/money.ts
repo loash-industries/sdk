@@ -3,7 +3,7 @@ import {
   computeQuoteFee,
   fromBase,
   toBase,
-} from '../money'
+} from '@trinaryex/core'
 
 /**
  * Money math for coin (currency-pair) pools — `triex::pool::Pool<Base, Quote>`.

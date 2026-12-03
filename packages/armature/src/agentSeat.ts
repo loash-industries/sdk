@@ -1,7 +1,10 @@
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
-import { TriexClientError, TriexError } from '../errors'
-import { executeAndNormalize } from '../execute'
+import {
+  TriexClientError,
+  TriexError,
+  executeAndNormalize,
+} from '@trinaryex/core'
 import {
   addMembersAction,
   enableProposalTypeAction,

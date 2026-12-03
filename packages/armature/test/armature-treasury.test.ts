@@ -9,10 +9,10 @@ import {
   sendCoinAction,
   sendCoinToOuAction,
   toTypeNameKey,
-} from '../src/armature/treasury'
-import { PERMISSIONS } from '../src/armature/governance'
-import { buildPlanTx } from '../src/armature/plan'
-import type { OuExecContext } from '../src/armature/types'
+} from '../src/treasury'
+import { PERMISSIONS } from '../src/governance'
+import { buildPlanTx } from '../src/plan'
+import type { OuExecContext } from '@trinaryex/core'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`
 const ARMATURE = hex('a1')

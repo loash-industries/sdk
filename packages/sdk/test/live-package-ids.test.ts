@@ -3,9 +3,13 @@
  * without an SDK release, and nothing else ever moves.
  */
 import { jest } from '@jest/globals'
-import { STILLNESS_PACKAGE_IDS, resolvePackageIds } from '../src/config'
-import { TriexError } from '../src/errors'
-import { applyLivePackageIds, fetchLivePackageIds } from '../src/livePackageIds'
+import {
+  STILLNESS_PACKAGE_IDS,
+  resolvePackageIds,
+  TriexError,
+  applyLivePackageIds,
+  fetchLivePackageIds,
+} from '@trinaryex/core'
 import { TriexClient } from '../src/TriexClient'
 
 const NEW_TRIEX = '0x' + '9e'.repeat(32)

@@ -5,11 +5,11 @@ import type {
 } from '@mysten/sui/transactions'
 import { normalizeStructTag } from '@mysten/sui/utils'
 
-import { TriexClientError, TriexError } from '../errors'
+import { TriexClientError, TriexError } from '@trinaryex/core'
 import { prepareWalletCoinInput } from '../funding'
 import { getWalletCurrencyBalance } from '../onchain'
 import { depositCoin } from '../transactions'
-import type { PackageIds } from '../types'
+import type { PackageIds } from '@trinaryex/core'
 import { getTradingAccountCoinBalance } from './onchain'
 
 const SUI_TYPE = normalizeStructTag('0x2::sui::SUI')

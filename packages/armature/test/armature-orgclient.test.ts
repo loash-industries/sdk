@@ -1,15 +1,11 @@
 import { jest } from '@jest/globals'
 import type { Transaction } from '@mysten/sui/transactions'
 
-import {
-  subOuControlType,
-  updateProposalConfigAction,
-} from '../src/armature/actions'
-import { PERMISSIONS } from '../src/armature/governance'
-import { OrgHandle } from '../src/armature/OrgClient'
-import type { Org } from '../src/armature/types'
-import { TriexError } from '../src/errors'
-import { resolvePackageIds } from '../src/config'
+import { subOuControlType, updateProposalConfigAction } from '../src/actions'
+import { PERMISSIONS } from '../src/governance'
+import { OrgHandle } from '../src/OrgClient'
+import type { Org } from '@trinaryex/core'
+import { TriexError, resolvePackageIds } from '@trinaryex/core'
 import { mockOuChain, type SlotSpec, type UnitSpec } from './helpers/ouChain'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`
@@ -310,7 +306,7 @@ describe('runBatch', () => {
       },
     })
     const { addMembersAction, updateMetadataAction } =
-      await import('../src/armature/actions')
+      await import('../src/actions')
     await expect(
       handle.governance.runBatch([
         updateMetadataAction(handle.pkgs(), 'ipfs://x', hex('e6')),

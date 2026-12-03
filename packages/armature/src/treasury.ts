@@ -2,7 +2,7 @@ import { bcs } from '@mysten/sui/bcs'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { Transaction, coinWithBalance } from '@mysten/sui/transactions'
 
-import { CLOCK_ID } from '../config'
+import { CLOCK_ID } from '@trinaryex/core'
 import type { ArmaturePkgs } from './actions'
 import { genericTypeKey, sendCoinToOuTypeKey, sendCoinTypeKey } from './actions'
 import { PERMISSIONS } from './governance'

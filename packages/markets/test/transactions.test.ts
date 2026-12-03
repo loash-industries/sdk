@@ -7,7 +7,7 @@
 import { fromBase64 } from '@mysten/sui/utils'
 import { Transaction } from '@mysten/sui/transactions'
 
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
+import { STILLNESS_PACKAGE_IDS } from '@trinaryex/core'
 import * as t from '../src/transactions'
 
 const IDS = STILLNESS_PACKAGE_IDS

@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals'
-import { IndexerClient } from '../src/queries'
+import { IndexerClient, TriexClientError, TriexError } from '@trinaryex/core'
 import { TriexClient } from '../src/TriexClient'
-import { TriexClientError, TriexError } from '../src/errors'
 
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
 

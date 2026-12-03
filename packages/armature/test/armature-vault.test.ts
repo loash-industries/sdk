@@ -2,10 +2,10 @@ import { jest } from '@jest/globals'
 import { bcs } from '@mysten/sui/bcs'
 import { Transaction } from '@mysten/sui/transactions'
 
-import type { DaoGovernance } from '../src/armature/governance'
-import { OrgHandle } from '../src/armature/OrgClient'
-import { tradingProposalTypes } from '../src/armature/trading'
-import type { Org } from '../src/armature/types'
+import type { DaoGovernance } from '../src/governance'
+import { OrgHandle } from '../src/OrgClient'
+import { tradingProposalTypes } from '../src/trading'
+import type { Org } from '@trinaryex/core'
 import {
   deinitializeOuVaultTx,
   depositReceiptTx,
@@ -23,9 +23,8 @@ import {
   updateRegistryKeyTx,
   VaultKeyBcs,
   withdrawReceiptTx,
-} from '../src/armature/vault'
-import { resolvePackageIds } from '../src/config'
-import { TriexError } from '../src/errors'
+} from '../src/vault'
+import { resolvePackageIds, TriexError } from '@trinaryex/core'
 import { mockOuChain } from './helpers/ouChain'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`

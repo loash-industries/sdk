@@ -6,19 +6,15 @@ import {
   type OuCapabilities,
   type OuProposalAction,
   selectStrategy,
-} from '../src/armature/harness'
-import type {
-  DaoGovernance,
-  OuState,
-  ProposalConfig,
-} from '../src/armature/governance'
+} from '../src/harness'
+import type { DaoGovernance, OuState, ProposalConfig } from '../src/governance'
 import {
   governanceFromSlots,
   normalizeMoveType,
   PERMISSIONS,
   singleVoteExecutable,
-} from '../src/armature/governance'
-import type { OuExecContext } from '../src/armature/types'
+} from '../src/governance'
+import type { OuExecContext } from '@trinaryex/core'
 
 const ALICE = '0xAAAA'
 const BOB = '0xbbbb'

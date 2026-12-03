@@ -2,10 +2,20 @@ import { bcs } from '@mysten/sui/bcs'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { Transaction } from '@mysten/sui/transactions'
 
-import { TriexClientError, TriexError, explainMoveAbort } from './errors'
-import { FEE_RATE_SCALING } from './money'
-import type { TradingAccountCapKind } from './transactions'
-import type { PackageIds } from './types'
+import {
+  TriexClientError,
+  TriexError,
+  explainMoveAbort,
+  FEE_RATE_SCALING,
+} from '@trinaryex/core'
+import type {
+  OwnedTradingAccountCap,
+  PackageIds,
+  TradingAccountCapKind,
+} from '@trinaryex/core'
+
+// Declared in core next to the account types that embed it.
+export type { OwnedTradingAccountCap }
 
 /**
  * Fullnode (head-current) reads and object resolution, ported from
@@ -407,14 +417,6 @@ const TradingAccountCapBcs = bcs.struct('TradingAccountCap', {
   id: bcs.Address,
   trading_account_id: bcs.Address,
 })
-
-/** A trading-account capability object held by an address. */
-export interface OwnedTradingAccountCap {
-  objectId: string
-  kind: TradingAccountCapKind
-  /** The account the cap acts on (it may belong to someone else). */
-  tradingAccountId: string
-}
 
 const CAP_STRUCTS: Record<TradingAccountCapKind, string> = {
   trade: 'TradeCap',

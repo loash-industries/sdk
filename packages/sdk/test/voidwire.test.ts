@@ -6,16 +6,14 @@ import {
   normalizePath,
   readGatewaySurface,
   readSdkCalls,
-} from '../scripts/gateway-surface.mjs'
+} from '../../../scripts/gateway-surface.mjs'
 import {
   DEFAULT_GATEWAY,
   DEFAULT_INDEXER_URL,
   GATEWAY_URLS,
   resolveGateway,
 } from '../src'
-import { TriexError } from '../src/errors'
-import { gatewayPath } from '../src/gateways'
-import { IndexerClient } from '../src/queries'
+import { TriexError, gatewayPath, IndexerClient } from '@trinaryex/core'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 import { TriexClient } from '../src/TriexClient'
 

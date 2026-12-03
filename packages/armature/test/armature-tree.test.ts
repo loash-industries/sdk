@@ -8,8 +8,8 @@ import {
   rootNode,
   seatsFor,
   tradingNode,
-} from '../src/armature/tree'
-import type { Org } from '../src/armature/types'
+} from '../src/tree'
+import type { Org } from '@trinaryex/core'
 
 const ROOT = '0xroot'
 const OFFICERS = '0xofficers'

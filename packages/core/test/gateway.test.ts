@@ -5,8 +5,11 @@ import {
   normalizePath,
   readGatewaySurface,
   readSdkCalls,
-} from '../scripts/gateway-surface.mjs'
-import type { GatewayOperation, SdkCall } from '../scripts/gateway-surface.mjs'
+} from '../../../scripts/gateway-surface.mjs'
+import type {
+  GatewayOperation,
+  SdkCall,
+} from '../../../scripts/gateway-surface.mjs'
 import { gatewayPath } from '../src/gateways'
 
 /**

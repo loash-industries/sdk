@@ -4,7 +4,7 @@
  * typed `PoolNotFound` rather than a null the caller must remember to check.
  */
 import { jest } from '@jest/globals'
-import { TriexError } from '../src/errors'
+import { TriexError } from '@trinaryex/core'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 
 const HEX = `0x${'7f'.repeat(32)}`

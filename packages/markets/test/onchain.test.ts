@@ -21,8 +21,7 @@ import {
   getWalletCurrencyBalance,
 } from '../src/onchain'
 import { sourceItemsIntoTradingAccount } from '../src/funding'
-import { TriexError } from '../src/errors'
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
+import { TriexError, STILLNESS_PACKAGE_IDS } from '@trinaryex/core'
 
 const IDS = STILLNESS_PACKAGE_IDS
 const OWNER = '0x' + 'ab'.repeat(32)

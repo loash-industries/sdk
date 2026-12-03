@@ -19,7 +19,7 @@
  * `npm run check:schemas -- --live` does that with the live document.
  */
 import { z } from 'zod'
-import { loadSpec } from '../scripts/gateway-surface.mjs'
+import { loadSpec } from '../../../scripts/gateway-surface.mjs'
 import {
   CoinAccountOrderPageSchema,
   CoinAccountTradePageSchema,

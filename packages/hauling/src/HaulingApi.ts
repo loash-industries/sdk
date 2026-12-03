@@ -1,5 +1,5 @@
-import type { HaulingQueries } from './queries'
 import type {
+  HaulingQueries,
   AgreementFilters,
   AgreementParams,
   ClaimableAgreementPage,
@@ -14,7 +14,7 @@ import type {
   OrgAgreementsParams,
   PlayerAgreementsParams,
   PlayerHaulingParams,
-} from './types'
+} from '@trinaryex/core'
 
 /**
  * Hauling agreements: on-chain jobs to move cargo between hubs for an escrowed

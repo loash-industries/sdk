@@ -3,8 +3,8 @@ import type {
   TransactionArgument,
   TransactionObjectArgument,
 } from '@mysten/sui/transactions'
-import { TriexClientError, TriexError } from '../errors'
-import type { PackageIds } from '../types'
+import { TriexClientError, TriexError } from '@trinaryex/core'
+import type { PackageIds } from '@trinaryex/core'
 
 /**
  * PTB builders for hauling agreements (armature-vault `hauling_agreements`),

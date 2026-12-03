@@ -11,17 +11,16 @@
 import { jest } from '@jest/globals'
 import type { Transaction } from '@mysten/sui/transactions'
 
-import { subOuControlType } from '../src/armature/actions'
+import { subOuControlType } from '../src/actions'
 import {
   AGENT_SEAT_LOCKED_TYPES,
   agentSeatEnvelopeGaps,
   agentSeatTradingTypes,
-} from '../src/armature/agentSeat'
-import { PERMISSIONS, type ProposalConfig } from '../src/armature/governance'
-import { OrgHandle } from '../src/armature/OrgClient'
-import type { Org } from '../src/armature/types'
-import { resolvePackageIds } from '../src/config'
-import { TriexClientError } from '../src/errors'
+} from '../src/agentSeat'
+import { PERMISSIONS, type ProposalConfig } from '../src/governance'
+import { OrgHandle } from '../src/OrgClient'
+import type { Org } from '@trinaryex/core'
+import { resolvePackageIds, TriexClientError } from '@trinaryex/core'
 import { baseConfig, mockOuChain, type SlotSpec } from './helpers/ouChain'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`

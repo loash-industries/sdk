@@ -1,7 +1,7 @@
 import { fromBase64 } from '@mysten/sui/utils'
 import type { Transaction } from '@mysten/sui/transactions'
 
-import { TriexClientError, TriexError } from '../errors'
+import { TriexClientError, TriexError } from '@trinaryex/core'
 import type { ArmaturePkgs } from './actions'
 import { PERMISSIONS } from './governance'
 import type { OuProposalAction } from './harness'

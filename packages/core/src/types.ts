@@ -4,8 +4,6 @@ import type { Transaction } from '@mysten/sui/transactions'
 // satisfies); `@mysten/sui` v2 no longer type-exports a `SuiClient` name.
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import type { z } from 'zod'
-import type { OwnedTradingAccountCap } from './onchain'
-import type { TradingAccountCapKind } from './transactions'
 import type {
   CharacterSummarySchema,
   HubLeaderboardEntrySchema,
@@ -977,4 +975,19 @@ export interface ItemVariantsParams extends MinCheckpoint {
   before?: string
   /** A page's `prevCursor`: the keys ranked above it. */
   after?: string
+}
+
+// ─── Trading-account capabilities ───────────────────────────────────────────
+// Minted and found on chain by `@trinaryex/markets` (transactions, onchain);
+// declared here because the account types above embed them.
+
+/** Which `trading_account` capability to mint. */
+export type TradingAccountCapKind = 'trade' | 'deposit' | 'withdraw'
+
+/** A trading-account capability object held by an address. */
+export interface OwnedTradingAccountCap {
+  objectId: string
+  kind: TradingAccountCapKind
+  /** The account the cap acts on (it may belong to someone else). */
+  tradingAccountId: string
 }

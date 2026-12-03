@@ -14,14 +14,15 @@ import {
   FeeScheduleBcs,
   MultiCoinBalanceBcs,
   toSsuObjectId,
-} from '../src/onchain'
-import { TriexError, explainMoveAbort } from '../src/errors'
+} from '@trinaryex/markets'
 import {
+  TriexError,
+  explainMoveAbort,
   GTC_EXPIRE,
   estimateMarketBuyCost,
   marketBuyRoundingBuffer,
-} from '../src/money'
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
+  STILLNESS_PACKAGE_IDS,
+} from '@trinaryex/core'
 
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
 const OWNER = '0x' + 'ab'.repeat(32)

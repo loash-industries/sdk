@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
-import { IndexerClient } from '../src/queries'
-import { iterateTrades } from '../src/paging'
+import { IndexerClient, iterateTrades } from '@trinaryex/core'
 
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
 

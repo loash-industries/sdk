@@ -1,6 +1,6 @@
 import { Transaction } from '@mysten/sui/transactions'
 
-import { CLOCK_ID } from '../config'
+import { CLOCK_ID } from '@trinaryex/core'
 import type { ArmaturePkgs } from './actions'
 import { genericTypeKey } from './actions'
 import { PERMISSIONS } from './governance'

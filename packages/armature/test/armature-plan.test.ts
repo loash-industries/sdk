@@ -15,21 +15,21 @@ import {
   TRADING_TYPE_CONFIG,
   updateMetadataAction,
   updateProposalConfigAction,
-} from '../src/armature/actions'
-import { createTribeTx, tradingTypeInits } from '../src/armature/create'
+} from '../src/actions'
+import { createTribeTx, tradingTypeInits } from '../src/create'
 import {
   adoptCurrencyAction,
   currencyTypeEntries,
   mintAllowanceBypassTx,
   mintCoinAction,
-} from '../src/armature/currency'
+} from '../src/currency'
 import {
   compositeStepExecutor,
   executorForPayload,
   passedProposalAction,
   splitMoveType,
-} from '../src/armature/executors'
-import { PERMISSIONS } from '../src/armature/governance'
+} from '../src/executors'
+import { PERMISSIONS } from '../src/governance'
 import {
   createSubOuAction,
   pauseSubOuAction,
@@ -41,7 +41,7 @@ import {
   transferFreezeAdminAction,
   unfreezeProposalTypeAction,
   updateFreezeExemptTypesAction,
-} from '../src/armature/lifecycle'
+} from '../src/lifecycle'
 import {
   buildBatchPlanTx,
   buildCompositeSubmitTx,
@@ -50,7 +50,7 @@ import {
   buildPlanTx,
   extractCreatedProposalId,
   resolveExecutionPlan,
-} from '../src/armature/plan'
+} from '../src/plan'
 import {
   createOuTx,
   deleteExhaustedFrameTx,
@@ -58,14 +58,11 @@ import {
   freezeTypeTx,
   publishEntryTx,
   voteTx,
-} from '../src/armature/transactions'
-import {
-  claimTreasuryCoinsTx,
-  sendSmallPaymentAction,
-} from '../src/armature/treasury'
-import type { OuExecContext } from '../src/armature/types'
-import { proposeUpgradeAction } from '../src/armature/upgrade'
-import { TriexError } from '../src/errors'
+} from '../src/transactions'
+import { claimTreasuryCoinsTx, sendSmallPaymentAction } from '../src/treasury'
+import type { OuExecContext } from '@trinaryex/core'
+import { proposeUpgradeAction } from '../src/upgrade'
+import { TriexError } from '@trinaryex/core'
 import { baseConfig } from './helpers/ouChain'
 
 // `tx.object()` and `tx.pure.address()` validate their inputs, so every id here

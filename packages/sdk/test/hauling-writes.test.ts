@@ -6,9 +6,13 @@
 import { jest } from '@jest/globals'
 import { Transaction } from '@mysten/sui/transactions'
 
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
-import { TriexError } from '../src/errors'
-import { HangarCapBorrows, sourceItemBalance } from '../src/funding'
+import { STILLNESS_PACKAGE_IDS, TriexError } from '@trinaryex/core'
+import {
+  HangarCapBorrows,
+  sourceItemBalance,
+  MultiCoinBalanceBcs,
+  depositForReceipt,
+} from '@trinaryex/markets'
 import {
   acceptAgreement,
   cancelAgreement,
@@ -17,9 +21,7 @@ import {
   endAgreement,
   haulingIds,
   postAgreement,
-} from '../src/hauling/transactions'
-import { MultiCoinBalanceBcs } from '../src/onchain'
-import { depositForReceipt } from '../src/transactions'
+} from '@trinaryex/hauling'
 import { TriexClient } from '../src/TriexClient'
 
 const IDS = STILLNESS_PACKAGE_IDS

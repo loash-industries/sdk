@@ -3,9 +3,8 @@ import type { ClientWithCoreApi } from '@mysten/sui/client'
 import type { Transaction } from '@mysten/sui/transactions'
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
-import { CLOCK_ID } from '../config'
-import { TriexClientError, TriexError } from '../errors'
-import type { CreatedObject } from '../execute'
+import { CLOCK_ID, TriexClientError, TriexError } from '@trinaryex/core'
+import type { CreatedObject } from '@trinaryex/core'
 import type { OuProposalAction } from './harness'
 import { normalizeMoveType } from './governance'
 

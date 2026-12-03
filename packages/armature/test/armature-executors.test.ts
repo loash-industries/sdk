@@ -11,9 +11,9 @@ import {
   executorForPayload,
   passedProposalAction,
   type PassedExecutionContext,
-} from '../src/armature/executors'
-import type { OrgNode } from '../src/armature/types'
-import { resolvePackageIds } from '../src/config'
+} from '../src/executors'
+import type { OrgNode } from '@trinaryex/core'
+import { resolvePackageIds } from '@trinaryex/core'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`
 const ids = resolvePackageIds('testnet')

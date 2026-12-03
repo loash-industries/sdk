@@ -1,5 +1,5 @@
-import { TriexClientError, TriexError } from '../errors'
-import type { TxResult } from '../types'
+import { TriexClientError, TriexError } from '@trinaryex/core'
+import type { TxResult } from '@trinaryex/core'
 import {
   disableBypassTypeAction,
   enableBypassTypeAction,

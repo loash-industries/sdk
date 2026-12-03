@@ -7,7 +7,7 @@ import {
   PERMISSIONS,
   slotForType,
 } from './governance'
-import type { OuExecContext } from './types'
+import type { OuExecContext } from '@trinaryex/core'
 
 /**
  * The strategy resolver — the load-bearing piece of the Armature module

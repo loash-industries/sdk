@@ -9,7 +9,7 @@ import {
   deriveObjectID,
   normalizeStructTag,
 } from '@mysten/sui/utils'
-import type { PackageIds } from '../types'
+import type { PackageIds } from '@trinaryex/core'
 
 /**
  * Pure PTB builders for coin (currency-pair) pools —

@@ -1,4 +1,10 @@
-import type { Org, OrgNode, OrgSeat, OuExecContext, OuParent } from './types'
+import type {
+  Org,
+  OrgNode,
+  OrgSeat,
+  OuExecContext,
+  OuParent,
+} from '@trinaryex/core'
 
 /**
  * Pure lookups over an organization's control tree.

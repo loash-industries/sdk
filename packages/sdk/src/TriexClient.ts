@@ -6,30 +6,13 @@ import type {
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { normalizeSuiAddress } from '@mysten/sui/utils'
 
-import { OrgHandle } from './armature/OrgClient'
-import { OrgsWriteApi } from './armature/OrgsApi'
+import { OrgHandle, OrgsWriteApi } from '@trinaryex/armature'
 import { CoinsApi } from './coins/CoinsApi'
-import { prepareCoinInput } from './coins/funding'
-import { getTradingAccountCoinBalance } from './coins/onchain'
-import { ExploreApi } from './explore'
-import { resolvePackageIds } from './config'
-import { GATEWAY_URLS, resolveGateway } from './gateways'
-import { TriexClientError, TriexError } from './errors'
-import { HaulingWriteApi } from './hauling/HaulingWriteApi'
-import { transactionCheckpoint } from './checkpoint'
 import {
-  applyLivePackageIds,
-  fetchLivePackageIds,
-  type PackageIdRefresh,
-} from './livePackageIds'
-import { executeAndNormalize, findCreatedObject } from './execute'
-import type { NormalizedExecution } from './execute'
-import {
+  prepareCoinInput,
+  getTradingAccountCoinBalance,
   prepareWalletCoinInput,
   sourceItemsIntoTradingAccount,
-} from './funding'
-import { GTC_EXPIRE, computeBidQuoteDeposit } from './money'
-import {
   fetchCharacterInfo,
   fetchSsuOwnerInfo,
   findOwnedTradingAccountCaps,
@@ -40,10 +23,6 @@ import {
   getWalletCurrencyBalance,
   toSsuObjectId,
   tradingAccountCapType,
-} from './onchain'
-import type { TradingFees } from './onchain'
-import { IndexerClient } from './queries'
-import {
   POOL_CREATION_FEE,
   cancelAllOrdersItem,
   cancelOrderItem,
@@ -69,12 +48,29 @@ import {
   withdrawMulticoin,
   foldPendingTurnover,
   withdrawSettledAmounts,
-} from './transactions'
-import {
   foldPendingCoinTurnover,
   withdrawSettledCoinAmounts,
-} from './coins/transactions'
+} from '@trinaryex/markets'
+import {
+  ExploreApi,
+  resolvePackageIds,
+  GATEWAY_URLS,
+  resolveGateway,
+  TriexClientError,
+  TriexError,
+  transactionCheckpoint,
+  applyLivePackageIds,
+  fetchLivePackageIds,
+  type PackageIdRefresh,
+  executeAndNormalize,
+  findCreatedObject,
+  GTC_EXPIRE,
+  computeBidQuoteDeposit,
+  IndexerClient,
+} from '@trinaryex/core'
+import { HaulingWriteApi } from '@trinaryex/hauling'
 import type {
+  NormalizedExecution,
   AssemblyEnriched,
   AssemblyOwner,
   AutocompleteSystems,
@@ -176,7 +172,8 @@ import type {
   PoolFeeParams,
   PoolSummaryPage,
   PoolsParams,
-} from './types'
+} from '@trinaryex/core'
+import type { TradingFees } from '@trinaryex/markets'
 
 /**
  * High-level, full-featured trading client for Trinary Exchange.

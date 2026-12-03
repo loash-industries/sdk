@@ -11,10 +11,9 @@
 import { jest } from '@jest/globals'
 import type { Transaction } from '@mysten/sui/transactions'
 
-import { OrgHandle } from '../src/armature/OrgClient'
-import type { Org } from '../src/armature/types'
-import { resolvePackageIds } from '../src/config'
-import { TriexClientError } from '../src/errors'
+import { OrgHandle } from '../src/OrgClient'
+import type { Org } from '@trinaryex/core'
+import { resolvePackageIds, TriexClientError } from '@trinaryex/core'
 import { bcs } from '@mysten/sui/bcs'
 import { mockOuChain } from './helpers/ouChain'
 

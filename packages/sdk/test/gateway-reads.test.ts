@@ -11,17 +11,18 @@
  * 404 maps to.
  */
 import { jest } from '@jest/globals'
-import { IndexerClient } from '../src/queries'
-import { ReadOnlyClient } from '../src/ReadOnlyClient'
-import { TriexClient } from '../src/TriexClient'
-import { TriexClientError, TriexError } from '../src/errors'
 import {
+  IndexerClient,
+  TriexClientError,
+  TriexError,
   iterateFills,
   iterateHubLocations,
   iterateItemLocations,
   iterateOpenOrders,
   iterateRecentTrades,
-} from '../src/paging'
+} from '@trinaryex/core'
+import { ReadOnlyClient } from '../src/ReadOnlyClient'
+import { TriexClient } from '../src/TriexClient'
 
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
 const WALLET =

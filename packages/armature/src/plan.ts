@@ -1,8 +1,11 @@
 import { type Argument, Transaction } from '@mysten/sui/transactions'
 
-import { TriexClientError, TriexError } from '../errors'
-import type { NormalizedExecution } from '../execute'
-import { findCreatedObject } from '../execute'
+import {
+  TriexClientError,
+  TriexError,
+  findCreatedObject,
+} from '@trinaryex/core'
+import type { NormalizedExecution, OuExecContext } from '@trinaryex/core'
 import type {
   ExecutionPlan,
   OuCapabilities,
@@ -23,7 +26,6 @@ import {
   submitVoteExecute,
   ticketFromVote,
 } from './transactions'
-import type { OuExecContext } from './types'
 
 /**
  * Transaction assembly for a chosen strategy.

@@ -4,10 +4,12 @@
  * `checkpointOf` for the checkpoint a transaction landed in.
  */
 import { jest } from '@jest/globals'
-import { transactionCheckpoint } from '../src/checkpoint'
-import { TriexError } from '../src/errors'
-import { READ_YOUR_WRITES } from '../src/http'
-import { IndexerClient } from '../src/queries'
+import {
+  transactionCheckpoint,
+  TriexError,
+  READ_YOUR_WRITES,
+  IndexerClient,
+} from '@trinaryex/core'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 import { TriexClient } from '../src/TriexClient'
 

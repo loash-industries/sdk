@@ -5,10 +5,9 @@ import type {
   TransactionObjectArgument,
 } from '@mysten/sui/transactions'
 
-import { TriexClientError, TriexError } from '../errors'
-import { findOwnedItemReceipts } from '../onchain'
-import type { PackageIds } from '../types'
-import type { VaultPrincipal, VaultRole } from './types'
+import { TriexClientError, TriexError } from '@trinaryex/core'
+import { findOwnedItemReceipts } from '@trinaryex/markets'
+import type { PackageIds, VaultPrincipal, VaultRole } from '@trinaryex/core'
 
 /**
  * Shared storage — cycle-7 `armature_vault::ou_receipt_vault`, the

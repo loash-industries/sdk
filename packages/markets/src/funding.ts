@@ -5,7 +5,7 @@ import type {
   TransactionObjectArgument,
 } from '@mysten/sui/transactions'
 
-import { TriexClientError, TriexError } from './errors'
+import { TriexClientError, TriexError } from '@trinaryex/core'
 import {
   fetchCharacterInfo,
   fetchInventorySlotQuantity,
@@ -22,7 +22,7 @@ import {
   returnOwnerCap,
   sourceItemsFromHangar,
 } from './transactions'
-import type { PackageIds } from './types'
+import type { PackageIds } from '@trinaryex/core'
 
 /**
  * Impure PTB-input preparation: resolves live chain state and appends funding

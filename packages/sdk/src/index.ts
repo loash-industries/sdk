@@ -11,24 +11,24 @@ export type {
   WorldApi,
 } from './TriexClient'
 export { ReadOnlyClient } from './ReadOnlyClient'
-export { setClientName, getClientName } from './clientIdentity'
-export { OrgsApi } from './armature/OrgsApi'
-export { OrgHandle } from './armature/OrgClient'
-export type { OrgHandleDeps, RunOutcome } from './armature/OrgClient'
-export { OrgQueries, MAX_BATCH_IDS } from './armature/queries'
-export { HaulingApi } from './hauling/HaulingApi'
-export { HaulingWriteApi } from './hauling/HaulingWriteApi'
+export { setClientName, getClientName } from '@trinaryex/core'
+export { OrgsApi } from '@trinaryex/armature'
+export { OrgHandle } from '@trinaryex/armature'
+export type { OrgHandleDeps, RunOutcome } from '@trinaryex/armature'
+export { OrgQueries, MAX_BATCH_IDS } from '@trinaryex/core'
+export { HaulingApi } from '@trinaryex/hauling'
+export { HaulingWriteApi } from '@trinaryex/hauling'
 export type {
   HaulingItem,
   HaulingWriteDeps,
   PostAgreementParams,
   PostedAgreement,
-} from './hauling/HaulingWriteApi'
-export * as haulingTransactions from './hauling/transactions'
-export type { HaulingPrincipal, WantSpec } from './hauling/transactions'
-export { HangarCapBorrows, sourceItemBalance } from './funding'
-export type { SourceItemBalanceParams } from './funding'
-export { HaulingQueries } from './hauling/queries'
+} from '@trinaryex/hauling'
+export { haulingTransactions } from '@trinaryex/hauling'
+export type { HaulingPrincipal, WantSpec } from '@trinaryex/hauling'
+export { HangarCapBorrows, sourceItemBalance } from '@trinaryex/markets'
+export type { SourceItemBalanceParams } from '@trinaryex/markets'
+export { HaulingQueries } from '@trinaryex/core'
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 export {
@@ -38,13 +38,10 @@ export {
   explainMoveAbortDetailed,
   parseMoveAbort,
   unpackAbortCode,
-} from './errors'
-export type { MoveAbortExplanation, AbortCodeBits } from './errors'
-export { MOVE_ABORT_CATALOG } from './moveAbortCatalog.generated'
-export type {
-  MoveAbortEntry,
-  MoveAbortName,
-} from './moveAbortCatalog.generated'
+} from '@trinaryex/core'
+export type { MoveAbortExplanation, AbortCodeBits } from '@trinaryex/core'
+export { MOVE_ABORT_CATALOG } from '@trinaryex/core'
+export type { MoveAbortEntry, MoveAbortName } from '@trinaryex/core'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 export {
@@ -53,10 +50,10 @@ export {
   STILLNESS_PACKAGE_IDS,
   NETWORK_PRESETS,
   resolvePackageIds,
-} from './config'
+} from '@trinaryex/core'
 
-export { DEFAULT_GATEWAY, GATEWAY_URLS, resolveGateway } from './gateways'
-export type { TriexGateway } from './gateways'
+export { DEFAULT_GATEWAY, GATEWAY_URLS, resolveGateway } from '@trinaryex/core'
+export type { TriexGateway } from '@trinaryex/core'
 
 // ─── Money helpers ───────────────────────────────────────────────────────────
 export {
@@ -73,11 +70,11 @@ export {
   MULTICOIN_PRICE_SCALING,
   FEE_RATE_SCALING,
   GTC_EXPIRE,
-} from './money'
+} from '@trinaryex/core'
 
 // ─── Low-level building blocks (for advanced callers) ────────────────────────
-export { IndexerClient } from './queries'
-export * as transactions from './transactions'
+export { IndexerClient } from '@trinaryex/core'
+export { transactions } from '@trinaryex/markets'
 export {
   getWalletCurrencyBalance,
   getTradingAccountCurrencyBalance,
@@ -92,17 +89,17 @@ export {
   fetchInventorySlotQuantity,
   toSsuObjectId,
   getObjectRef,
-} from './onchain'
+} from '@trinaryex/markets'
 export {
   prepareWalletCoinInput,
   sourceItemsIntoTradingAccount,
-} from './funding'
+} from '@trinaryex/markets'
 export {
   normalizeExecuteResult,
   executeAndNormalize,
   findCreatedObject,
-} from './execute'
-export type { NormalizedExecution, CreatedObject } from './execute'
+} from '@trinaryex/core'
+export type { NormalizedExecution, CreatedObject } from '@trinaryex/core'
 
 // ─── Analytics & pagination helpers ──────────────────────────────────────────
 export {
@@ -113,8 +110,8 @@ export {
   spread,
   depth,
   vwap,
-} from './book'
-export type { BookLevel } from './book'
+} from '@trinaryex/core'
+export type { BookLevel } from '@trinaryex/core'
 export {
   iterateAgreements,
   iterateClaimableAgreements,
@@ -127,11 +124,11 @@ export {
   iteratePlayerAgreements,
   iterateRecentTrades,
   iterateTrades,
-} from './paging'
-export type { IterateOptions } from './paging'
+} from '@trinaryex/core'
+export type { IterateOptions } from '@trinaryex/core'
 
 // ─── Voidwire reads: explore, hub top items, pools, players, coin pools ──────
-export { ExploreApi } from './explore'
+export { ExploreApi } from '@trinaryex/core'
 export {
   iterateCoinFills,
   iterateCoinMarketOrders,
@@ -142,7 +139,7 @@ export {
   iterateLeaderboard,
   iteratePlayers,
   iteratePools,
-} from './paging'
+} from '@trinaryex/core'
 export type {
   CharacterSummary,
   CursorPageParams,
@@ -166,7 +163,7 @@ export type {
   PoolsParams,
   SearchParams,
   SearchResults,
-} from './types'
+} from '@trinaryex/core'
 export type {
   CoinAccountOrder,
   CoinAccountOrderPage,
@@ -190,16 +187,16 @@ export type {
   CoinRecentTradePage,
   CoinRecentTradesParams,
   CoinTradesParams,
-} from './coins/types'
-export { untilIndexed } from './wait'
-export { transactionCheckpoint } from './checkpoint'
+} from '@trinaryex/core'
+export { untilIndexed } from '@trinaryex/core'
+export { transactionCheckpoint } from '@trinaryex/core'
 export {
   PACKAGE_IDS_URL,
   applyLivePackageIds,
   fetchLivePackageIds,
-} from './livePackageIds'
-export type { LivePackageId, PackageIdRefresh } from './livePackageIds'
-export { READ_YOUR_WRITES } from './http'
+} from '@trinaryex/core'
+export type { LivePackageId, PackageIdRefresh } from '@trinaryex/core'
+export { READ_YOUR_WRITES } from '@trinaryex/core'
 
 // Known values of the open enumerations in gateway responses (a value outside
 // these still parses — see `openEnum` in schemas.ts).
@@ -210,7 +207,7 @@ export {
   ORDER_STATUSES,
   ORDER_TYPES,
   ROUTE_OPTIMIZATIONS,
-} from './schemas'
+} from '@trinaryex/core'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type {
@@ -347,7 +344,7 @@ export type {
   RouteShipParams,
   RoutingStats,
   Waypoint,
-} from './types'
+} from '@trinaryex/core'
 export type {
   OwnedItemReceipt,
   CharacterInfo,
@@ -357,12 +354,12 @@ export type {
   FeeTier,
   AccountFeeRates,
   TradingFees,
-} from './onchain'
+} from '@trinaryex/markets'
 export type {
   TradingAccountCapKind,
   SwapWithTradingAccountArgs,
-} from './transactions'
-export { POOL_CREATION_FEE } from './transactions'
+} from '@trinaryex/markets'
+export { POOL_CREATION_FEE } from '@trinaryex/markets'
 
 // ─── Armature: organizations & governance ────────────────────────────────────
 export {
@@ -375,7 +372,7 @@ export {
   rootNode,
   seatsFor,
   tradingNode,
-} from './armature/tree'
+} from '@trinaryex/armature'
 export type {
   AccessibleKeyspace,
   HubDaoVault,
@@ -399,7 +396,7 @@ export type {
   VaultAclEntry,
   VaultPrincipal,
   VaultRole,
-} from './armature/types'
+} from '@trinaryex/core'
 
 // ─── Armature: governance core ───────────────────────────────────────────────
 export {
@@ -425,14 +422,14 @@ export {
   remapPackages,
   singleVoteExecutable,
   slotForType,
-} from './armature/governance'
+} from '@trinaryex/armature'
 export type {
   DaoGovernance,
   FreezeState,
   OuState,
   ProposalConfig,
   TypeSlot,
-} from './armature/governance'
+} from '@trinaryex/armature'
 export {
   canComposite,
   capabilitiesFor,
@@ -440,7 +437,7 @@ export {
   evaluatePaths,
   MAX_COMPOSITE_STEPS,
   selectStrategy,
-} from './armature/harness'
+} from '@trinaryex/armature'
 export type {
   BlockCode,
   BlockedPlan,
@@ -456,7 +453,7 @@ export type {
   ResolvedPlan,
   Strategy,
   StrategyDecision,
-} from './armature/harness'
+} from '@trinaryex/armature'
 export {
   appendPlanActions,
   buildBatchPlanTx,
@@ -466,10 +463,10 @@ export {
   buildPlanTx,
   extractCreatedProposalId,
   resolveExecutionPlan,
-} from './armature/plan'
-export type { CompositeStep, PlanOptions } from './armature/plan'
-export * as armatureTransactions from './armature/transactions'
-export type { ProposalConfigInput } from './armature/transactions'
+} from '@trinaryex/armature'
+export type { CompositeStep, PlanOptions } from '@trinaryex/armature'
+export { armatureTransactions } from '@trinaryex/armature'
+export type { ProposalConfigInput } from '@trinaryex/armature'
 export {
   addMemberAction,
   addMembersAction,
@@ -497,23 +494,23 @@ export {
   updateMetadataAction,
   updateProposalConfigAction,
   WHOLE_BOARD_TYPE_CONFIG,
-} from './armature/actions'
+} from '@trinaryex/armature'
 export type {
   ArmaturePkgs,
   ProposalConfigPatch,
   TradingTypeEntry,
-} from './armature/actions'
+} from '@trinaryex/armature'
 export {
   compositeStepExecutor,
   defaultSlotType,
   executorForPayload,
   passedProposalAction,
   splitMoveType,
-} from './armature/executors'
+} from '@trinaryex/armature'
 export type {
   PassedExecutionContext,
   PassedExecutor,
-} from './armature/executors'
+} from '@trinaryex/armature'
 export {
   appendTransferAssets,
   createSubOuAction,
@@ -529,8 +526,8 @@ export {
   unpauseSubOuAction,
   updateFreezeConfigAction,
   updateFreezeExemptTypesAction,
-} from './armature/lifecycle'
-export type { SpinOutConfigs } from './armature/lifecycle'
+} from '@trinaryex/armature'
+export type { SpinOutConfigs } from '@trinaryex/armature'
 export {
   adoptCurrencyAction,
   burnCoinAction,
@@ -541,16 +538,16 @@ export {
   mintCoinAction,
   returnCurrencyCapAction,
   treasuryCapType,
-} from './armature/currency'
-export type { CurrencyTypeEntry } from './armature/currency'
+} from '@trinaryex/armature'
+export type { CurrencyTypeEntry } from '@trinaryex/armature'
 export {
   appendUpgradeExecution,
   proposeUpgradeAction,
   UPGRADE_POLICY,
-} from './armature/upgrade'
-export type { UpgradeBuild } from './armature/upgrade'
-export { createTribeTx, tradingTypeInits } from './armature/create'
-export type { CreateTribeParams, TypeInitInput } from './armature/create'
+} from '@trinaryex/armature'
+export type { UpgradeBuild } from '@trinaryex/armature'
+export { createTribeTx, tradingTypeInits } from '@trinaryex/armature'
+export type { CreateTribeParams, TypeInitInput } from '@trinaryex/armature'
 export {
   capTypeOf,
   fetchCapabilityVault,
@@ -563,20 +560,20 @@ export {
   parseLiveProposal,
   parseProposalConfigJson,
   payloadTypeOf,
-} from './armature/proposals'
+} from '@trinaryex/armature'
 export type {
   CapabilityVaultContents,
   EncryptedEntry,
   LiveProposal,
-} from './armature/proposals'
-export { OrgsWriteApi } from './armature/OrgsApi'
+} from '@trinaryex/armature'
+export { OrgsWriteApi } from '@trinaryex/armature'
 export type {
   CreatedOrg,
   CreatedOu,
   CreateOrgParams,
   OrgsWriteDeps,
-} from './armature/OrgsApi'
-export type { ExecuteOptions, RunOptions } from './armature/OrgClient'
+} from '@trinaryex/armature'
+export type { ExecuteOptions, RunOptions } from '@trinaryex/armature'
 
 // ─── Armature: treasury & organization trading ───────────────────────────────
 export {
@@ -588,8 +585,8 @@ export {
   sendCoinToOuAction,
   sendSmallPaymentAction,
   toTypeNameKey,
-} from './armature/treasury'
-export type { TreasuryCoinBalance } from './armature/treasury'
+} from '@trinaryex/armature'
+export type { TreasuryCoinBalance } from '@trinaryex/armature'
 export {
   appendClaimSettled,
   appendClaimSettledCoin,
@@ -610,18 +607,18 @@ export {
   sweepMulticoinToOuVaultAction,
   tradingProposalTypes,
   withEnabledTypeKey,
-} from './armature/trading'
+} from '@trinaryex/armature'
 export type {
   OrderFlags,
   TradingContext,
   TradingCustodyInfo,
   TradingProposalType,
-} from './armature/trading'
+} from '@trinaryex/armature'
 export type {
   OrgCoinLimitOrderParams,
   OrgLimitOrderParams,
   OrgTradingAccountCreated,
-} from './armature/OrgClient'
+} from '@trinaryex/armature'
 
 // ─── Armature: shared storage (OuReceiptVault) ───────────────────────────────
 export {
@@ -641,23 +638,23 @@ export {
   updateRegistryKeyTx,
   VaultKeyBcs,
   withdrawReceiptTx,
-} from './armature/vault'
-export type { OuVaultInfo } from './armature/vault'
-export type { OrgSweepSkip } from './armature/OrgClient'
+} from '@trinaryex/armature'
+export type { OuVaultInfo } from '@trinaryex/armature'
+export type { OrgSweepSkip } from '@trinaryex/armature'
 export {
   AGENT_SEAT_LOCKED_TYPES,
   agentSeatEnvelopeGaps,
   agentSeatTradingActions,
   agentSeatTradingTypes,
   OrgAgentSeatApi,
-} from './armature/agentSeat'
+} from '@trinaryex/armature'
 export type {
   AgentSeatConfigureParams,
   AgentSeatLimits,
   AgentSeatStatus,
   AgentSeatTradingSlot,
   AgentSeatTradingType,
-} from './armature/agentSeat'
+} from '@trinaryex/armature'
 
 // ─── Hauling agreements ──────────────────────────────────────────────────────
 export {
@@ -666,7 +663,7 @@ export {
   AGREEMENT_EVENTS,
   AGREEMENT_ROLES,
   AGREEMENT_STATUSES,
-} from './hauling/schemas'
+} from '@trinaryex/core'
 export type {
   AgreementFilters,
   AgreementPageParams,
@@ -691,7 +688,7 @@ export type {
   OrgAgreementsParams,
   PlayerAgreementsParams,
   PlayerHaulingParams,
-} from './hauling/types'
+} from '@trinaryex/core'
 
 // ─── Coins: currency-pair markets (triex::pool) ──────────────────────────────
 export {
@@ -716,14 +713,14 @@ export {
   conservativeBidFeeRate,
   estimateCoinMarketOrder,
   formatCoinPrice,
-} from './coins/money'
+} from '@trinaryex/markets'
 export type {
   CoinFeeRates,
   CoinMakerOrder,
   CoinMarketEstimate,
-} from './coins/money'
-export * as coinTransactions from './coins/transactions'
-export type { CoinPoolTypes } from './coins/transactions'
+} from '@trinaryex/markets'
+export { coinTransactions } from '@trinaryex/markets'
+export type { CoinPoolTypes } from '@trinaryex/markets'
 export {
   COIN_ORDER_STATUS,
   CoinBalancesBcs,
@@ -740,19 +737,19 @@ export {
   getTradingAccountCoinBalance,
   resolveCoinPoolId,
   simulateReturnValues,
-} from './coins/onchain'
+} from '@trinaryex/markets'
 export type {
   CoinBookOrder,
   CoinBookSide,
   CoinPoolAccount,
   CoinPoolBalances,
   CoinTradeParams,
-} from './coins/onchain'
+} from '@trinaryex/markets'
 export {
   depositCoinDeficit,
   isSuiCoinType,
   prepareCoinInput,
-} from './coins/funding'
+} from '@trinaryex/markets'
 export type {
   CoinAccountParams,
   CoinBalances,
@@ -781,4 +778,4 @@ export type {
   CoinWithdrawParams,
   CreateCoinPoolParams,
   CreateCoinPoolResult,
-} from './coins/types'
+} from '@trinaryex/core'

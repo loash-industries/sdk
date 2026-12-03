@@ -2,9 +2,9 @@ import { jest } from '@jest/globals'
 import { bcs } from '@mysten/sui/bcs'
 import type { Transaction } from '@mysten/sui/transactions'
 
-import type { DaoGovernance } from '../src/armature/governance'
-import { OrgHandle } from '../src/armature/OrgClient'
-import { buildPlanTx } from '../src/armature/plan'
+import type { DaoGovernance } from '../src/governance'
+import { OrgHandle } from '../src/OrgClient'
+import { buildPlanTx } from '../src/plan'
 import {
   cancelOrderAction,
   cancelOrderCoinAction,
@@ -25,12 +25,15 @@ import {
   tradingProposalTypes,
   withEnabledTypeKey,
   type TradingContext,
-} from '../src/armature/trading'
-import type { Org, OuExecContext } from '../src/armature/types'
-import { resolvePackageIds } from '../src/config'
-import { TriexError } from '../src/errors'
-import { computeBidQuoteDeposit, GTC_EXPIRE } from '../src/money'
-import { FeeScheduleBcs } from '../src/onchain'
+} from '../src/trading'
+import type { Org, OuExecContext } from '@trinaryex/core'
+import {
+  resolvePackageIds,
+  TriexError,
+  computeBidQuoteDeposit,
+  GTC_EXPIRE,
+} from '@trinaryex/core'
+import { FeeScheduleBcs } from '@trinaryex/markets'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`
 const ids = resolvePackageIds('testnet')

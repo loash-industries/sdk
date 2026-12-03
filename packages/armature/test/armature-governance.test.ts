@@ -10,7 +10,7 @@ import {
   PERMISSIONS,
   singleVoteExecutable,
   slotForType,
-} from '../src/armature/governance'
+} from '../src/governance'
 import { baseConfig, mockOuChain, slotContent } from './helpers/ouChain'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`

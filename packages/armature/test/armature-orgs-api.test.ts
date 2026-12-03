@@ -6,10 +6,9 @@
 import { jest } from '@jest/globals'
 import { bcs } from '@mysten/sui/bcs'
 
-import { OrgsApi, OrgsWriteApi } from '../src/armature/OrgsApi'
-import type { Org } from '../src/armature/types'
-import { resolvePackageIds } from '../src/config'
-import { TriexError } from '../src/errors'
+import { OrgsApi, OrgsWriteApi } from '../src/OrgsApi'
+import type { Org } from '@trinaryex/core'
+import { resolvePackageIds, TriexError } from '@trinaryex/core'
 import { mockOuChain } from './helpers/ouChain'
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`

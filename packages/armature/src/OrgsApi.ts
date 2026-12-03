@@ -1,20 +1,16 @@
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 
-import { TriexClientError, TriexError } from '../errors'
-import { executeAndNormalize } from '../execute'
-import type { IndexerClient } from '../queries'
+import {
+  TriexClientError,
+  TriexError,
+  executeAndNormalize,
+} from '@trinaryex/core'
 import type {
+  IndexerClient,
   MinCheckpoint,
   PackageIds,
   TransactionExecutor,
   TxResult,
-} from '../types'
-import { createTribeTx, tradingTypeInits, type TypeInitInput } from './create'
-import { fetchOuState } from './governance'
-import { fetchCapabilityVault } from './proposals'
-import { createOuTx } from './transactions'
-import { flattenOrg, resolveSeat, seatsFor, tradingNode } from './tree'
-import type {
   AccessibleKeyspace,
   HubDaoVault,
   Org,
@@ -25,7 +21,12 @@ import type {
   OrgSearchResult,
   OrgSeat,
   ProposalSummary,
-} from './types'
+} from '@trinaryex/core'
+import { createTribeTx, tradingTypeInits, type TypeInitInput } from './create'
+import { fetchOuState } from './governance'
+import { fetchCapabilityVault } from './proposals'
+import { createOuTx } from './transactions'
+import { flattenOrg, resolveSeat, seatsFor, tradingNode } from './tree'
 
 /**
  * Organization identity & discovery — the read half of the Armature surface.

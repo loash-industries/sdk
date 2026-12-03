@@ -1,11 +1,15 @@
-import { OrgsApi } from './armature/OrgsApi'
+import { OrgsApi } from '@trinaryex/armature'
 import { CoinsReadApi } from './coins/CoinsApi'
-import { ExploreApi } from './explore'
-import { resolvePackageIds } from './config'
-import { GATEWAY_URLS, resolveGateway } from './gateways'
-import { TriexClientError, TriexError } from './errors'
-import { HaulingApi } from './hauling/HaulingApi'
-import { IndexerClient } from './queries'
+import {
+  ExploreApi,
+  resolvePackageIds,
+  GATEWAY_URLS,
+  resolveGateway,
+  TriexClientError,
+  TriexError,
+  IndexerClient,
+} from '@trinaryex/core'
+import { HaulingApi } from '@trinaryex/hauling'
 import type {
   AssemblyEnriched,
   AssemblyOwner,
@@ -80,7 +84,7 @@ import type {
   PoolFeeParams,
   PoolSummaryPage,
   PoolsParams,
-} from './types'
+} from '@trinaryex/core'
 
 /**
  * Indexer-only client — no `executor`, no signing, and no fullnode except the

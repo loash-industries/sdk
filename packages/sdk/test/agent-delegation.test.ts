@@ -10,10 +10,9 @@ import type { Transaction } from '@mysten/sui/transactions'
 import { fromBase64 } from '@mysten/sui/utils'
 
 import { TriexClient } from '../src/TriexClient'
-import { STILLNESS_PACKAGE_IDS } from '../src/config'
-import { TriexError } from '../src/errors'
-import { FeeScheduleBcs, MultiCoinBalanceBcs } from '../src/onchain'
-import type { TraderConfig } from '../src/types'
+import { STILLNESS_PACKAGE_IDS, TriexError } from '@trinaryex/core'
+import { FeeScheduleBcs, MultiCoinBalanceBcs } from '@trinaryex/markets'
+import type { TraderConfig } from '@trinaryex/core'
 
 const IDS = STILLNESS_PACKAGE_IDS
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'

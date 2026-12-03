@@ -10,13 +10,14 @@
  * Exchange gateway instead of spending a request on a 404.
  */
 import { jest } from '@jest/globals'
-import { TriexClientError, TriexError } from '../src/errors'
 import {
+  TriexClientError,
+  TriexError,
   iterateCoinFills,
   iterateCoinMarkets,
   iterateLeaderboard,
-} from '../src/paging'
-import { IndexerClient } from '../src/queries'
+  IndexerClient,
+} from '@trinaryex/core'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 import { TriexClient } from '../src/TriexClient'
 
