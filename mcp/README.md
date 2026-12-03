@@ -73,11 +73,12 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 | Toolset | What's in it | ≈ tokens |
 |---|---|---|
 | `starter` (default) | A dozen common reads: discovery, item search, order book, display prices, fees, open orders, your account and balances, who is behind an address, system names, a route | 4k |
-| `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 7k |
+| `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 8k |
 | `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 14k |
-| `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 3k / 9k |
+| `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 5k / 11k |
 | `hauling` / `hauling:write` | Hauling jobs / post, accept, deliver and the rest of the lifecycle | 4k / 8k |
-| `map` | Solar systems, routes, characters and tribes, the item catalogue and recipes | 4k |
+| `map` | Solar systems, routes, characters and tribes, the item catalogue and recipes | 5k |
+| `explore` | Leaderboards of players and hubs by 30-day volume, and one search over characters and organizations | 1.5k |
 | `keyspace` | Which keyspaces you can read, and their ACLs | 1k |
 | `orgs` | Organization reads: identity, seats, governance configs, proposals, treasury and vault balances | 6k |
 | `orgs:write` | Running an organization: create, members and board, metadata, vote, execute, encrypted entries | 15k |

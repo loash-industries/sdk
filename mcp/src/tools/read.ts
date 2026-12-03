@@ -816,7 +816,7 @@ export const readTools: ToolDef[] = [
     name: 'market_hub_top_items',
     title: 'Rank items at a hub',
     description:
-      'The items traded at one trade hub over the last `days` (default 7, max 90), ranked by quote (CRED) volume: fills, units, volume (raw volumeRaw and human-readable volume), quote coin and last trade time. Use it to see what a hub actually trades before reading its books. Cached 30 s upstream. Voidwire only (NotOnGateway on the Trinary Exchange gateway). Costs 30 CU.',
+      'The items traded at one trade hub over the last `days` (default 7, max 90), ranked by quote (CRED) volume: fills, units, volume (raw volumeRaw and human-readable volume), quote coin and last trade time. Use it to see what a hub actually trades before reading its books. Cached 30 s upstream. Voidwire only. Costs 30 CU.',
     kind: 'read',
     sdkPath: 'market.hubTopItems',
     inputShape: {

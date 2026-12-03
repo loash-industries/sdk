@@ -198,7 +198,7 @@ export const coinTools: ToolDef[] = [
     name: 'coins_markets',
     title: 'List coin markets',
     description:
-      'Every coin market from the indexer, deepest books first: pool id and name, base/quote coin types, symbols and decimals, entry taker/maker fees (1e9-scaled), best bid/ask and last price (raw, 1e9-scaled), resting orders and traders, last trade time. The market-wide view coins_list gives per coin. Page by passing nextCursor back as cursor. Voidwire only (NotOnGateway on the Trinary Exchange gateway). Costs 50 CU per page.',
+      'Every coin market from the indexer, deepest books first: pool id and name, base/quote coin types, symbols and decimals, entry taker/maker fees (1e9-scaled), best bid/ask and last price (raw, 1e9-scaled), resting orders and traders, last trade time. The market-wide view coins_list gives per coin. Page by passing nextCursor back as cursor. Voidwire only. Costs 50 CU per page.',
     kind: 'read',
     sdkPath: 'coins.markets',
     inputShape: { ...locationPagingShape },

@@ -351,7 +351,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -415,7 +415,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -676,7 +676,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -1589,7 +1589,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -1644,7 +1644,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -9203,7 +9203,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "minCheckpoint": {
-        "description": "Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.",
+        "description": "Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).",
         "pattern": "^\\d+$",
         "type": "string",
       },
