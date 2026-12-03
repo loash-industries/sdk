@@ -147,6 +147,7 @@ import type {
   VaultRole,
 } from './types'
 import type { UpgradeBuild } from './upgrade'
+import { OrgAgentSeatApi } from './agentSeat'
 import {
   OrgCapabilitiesApi,
   OrgCurrencyApi,
@@ -256,6 +257,8 @@ export class OrgHandle {
   readonly upgrade: OrgUpgradeApi
   /** Cycle 7 — what a unit's capability vault holds. */
   readonly capabilities: OrgCapabilitiesApi
+  /** An agent's budget and kill switch: a controlled child unit (§14). */
+  readonly agentSeat: OrgAgentSeatApi
 
   /** @internal — governance is read per unit id and cached for the handle's life. */
   private readonly govCache = new Map<string, Promise<DaoGovernance>>()
@@ -290,6 +293,7 @@ export class OrgHandle {
     this.entries = new OrgEntriesApi(this)
     this.upgrade = new OrgUpgradeApi(this)
     this.capabilities = new OrgCapabilitiesApi(this)
+    this.agentSeat = new OrgAgentSeatApi(this)
   }
 
   /** The root organization's object id. */

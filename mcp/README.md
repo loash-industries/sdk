@@ -148,7 +148,7 @@ Coin units differ from item units: every amount is **raw base units of its coin*
 
 **Organizations (Armature)** — an organization is a *tree* of DAOs, and almost every question about one is really a question about a specific unit: which board votes, whose treasury, whose shared storage. Any unit id resolves the whole tree, so `orgId` is forgiving, but the answers are per-unit.
 
-97 tools — 22 read, 75 prepare — covering every cycle-7 `orgs.*` and `org.*` method except the closure-taking governance generics (see `EXCLUDED_SDK_PATHS`).
+104 tools — 23 read, 81 prepare — covering every cycle-7 `orgs.*` and `org.*` method except the closure-taking governance generics (see `EXCLUDED_SDK_PATHS`).
 
 - *Identity & discovery* — `org_get`, `org_batch`, `org_directory`, `org_for_player`, `org_search`, `org_seats`, `org_trading_account`, `org_proposals`, `org_accessible_keyspaces`.
 - *Governance reads* — `org_governance` (slots, configs, permission bits, the unit's pause/migration flags and freeze state), `org_proposal` (one proposal's live tally and deadlines; `null` once executed or deleted), `org_expired_proposals`, `org_freeze`, `org_capabilities`, `org_entries`.
@@ -166,6 +166,7 @@ Coin units differ from item units: every amount is **raw base units of its coin*
 - *Emergency freeze* — `prepare_org_freeze_type`, `prepare_org_unfreeze_type` (FreezeAdminCap holder, no vote), `prepare_org_unfreeze`, `prepare_org_freeze_set_max_duration`, `prepare_org_freeze_update_exempt`, `prepare_org_freeze_transfer_admin`.
 - *Encrypted entries* (member-gated, no vote) — `prepare_org_entry_publish`, `prepare_org_entry_update`, `prepare_org_entry_edit`, `prepare_org_entries_rotate_epoch`, `prepare_org_entry_remove`. These index ciphertext that is already uploaded; encrypting and decrypting need a wallet-signed Seal session and live in `@trinaryex/keyspace`.
 - *Upgrades* — `prepare_org_upgrade_propose`.
+- *Agent seats* — `org_agent_seat_status`, `prepare_org_agent_seat_create`, `prepare_org_agent_seat_configure`, `prepare_org_agent_seat_fund`, `prepare_org_agent_seat_pause`, `prepare_org_agent_seat_resume`, `prepare_org_agent_seat_reclaim`. A seat is a child unit that gives an agent a budget and gives the parent a kill switch. `create` is signed by the parent board and may come back `proposed`. `configure` is signed by the guardian, the seat's only member at that point. It executes or is refused, and never proposes. The agent then trades through the ordinary `prepare_org_*` trading tools with `seat` set to the seat. Nothing funds the seat on a schedule, so call `prepare_org_agent_seat_fund` yourself or from a keeper.
 
 `seat` and `unitId` are different things. `seat` is the unit you act *through*, meaning whose board votes. `unitId` is the unit you act *on*. A parent's board can target a child it does not sit on, and the action then routes through the parent's `SubOUControl`. Every governance write also takes `metadataIpfs`, which is recorded on the proposal.
 

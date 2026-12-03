@@ -489,6 +489,7 @@ delay is zero. `org.governance.read()` returns those configs.
 | `freeze` | `read` · `freezeType` · `unfreezeType` · `unfreeze` · `setMaxDuration` · `updateExempt` · `transferAdmin` |
 | `entries` (encrypted, member-gated) | `list` · `publish` · `update` · `edit` · `rotateEpoch` · `remove` |
 | `upgrade` | `propose` |
+| `agentSeat` | `create` · `configure` · `fund` · `pause` · `resume` · `reclaim` · `status` |
 
 Four things worth knowing before you call them:
 
@@ -504,6 +505,45 @@ Four things worth knowing before you call them:
   answers for *your* organization.
 - **`types.enableTrading({ bindToBaseType })` is irreversible.** It binds the
   coin-pool order types to one base coin permanently. Leave it unset.
+
+### Agent seats
+
+An agent seat gives an agent a budget and gives you a kill switch. It works the
+same for a one-person organization as for a tribe. The seat is a child unit
+whose board is you (the *guardian*) and the agent. Trading is single-vote there,
+so the agent places each order in one transaction with no vote from anyone
+else. Every type that could widen the seat's own permissions needs both votes,
+and the parent can stop the seat without any vote on it.
+
+```ts
+const org = await client.org(myOrgId)
+const { unitId } = await org.agentSeat.create({ name: 'Agent', metadataUri })  // parent board
+// …re-open the handle once the indexer has the new unit, then, as the guardian:
+await org.agentSeat.configure({ unitId, agent: AGENT, orderCooldownMs: 5_000 })
+await org.agentSeat.fund({ unitId, amount: 1_000_000_000n })                   // top up, again later
+// the agent: (await agentClient.org(unitId)).orders.limit({ … })
+await org.agentSeat.status(unitId)        // budget, cooldowns, envelope.holds
+await org.agentSeat.pause({ unitId })     // kill switch; resume({ unitId }) undoes it
+await org.agentSeat.reclaim({ unitId, agent: AGENT })  // agent off the board, for good
+```
+
+Each write returns `RunOutcome`. `create` comes back `proposed` on a parent
+board where one vote is not enough. The parent needs `CreateSubOU` and
+`SendCoinToOU<T>` enabled.
+
+**Enforced on-chain:** the agent can spend only what is in the seat's treasury
+and trading account. It can place, cancel, fund and sweep, but it cannot create
+pools or move items through shared storage. Each order slot is held to its
+cooldown. The agent cannot change the seat's board, types or configs, lift a
+freeze, or run a composite without the guardian's vote. The parent's pause and
+reclaim go through its `SubOUControl`, so the agent cannot block them.
+
+**Not enforced:** nothing tops the seat up on a schedule. You call `fund`
+yourself, or a keeper with a parent seat does. Order size is not capped, and the
+chain cannot tell a good trade from a bad one. The agent can lose the whole
+budget, including by trading against an account it controls, so size the budget
+to what you can afford to lose. A pause stops new actions, but orders already
+resting on a book can still fill. See DESIGN-ARMATURE.md §14.
 
 ## Units & money
 

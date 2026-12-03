@@ -578,6 +578,20 @@ export {
 } from './armature/vault'
 export type { OuVaultInfo } from './armature/vault'
 export type { OrgSweepSkip } from './armature/OrgClient'
+export {
+  AGENT_SEAT_LOCKED_TYPES,
+  agentSeatEnvelopeGaps,
+  agentSeatTradingActions,
+  agentSeatTradingTypes,
+  OrgAgentSeatApi,
+} from './armature/agentSeat'
+export type {
+  AgentSeatConfigureParams,
+  AgentSeatLimits,
+  AgentSeatStatus,
+  AgentSeatTradingSlot,
+  AgentSeatTradingType,
+} from './armature/agentSeat'
 
 // ─── Hauling agreements ──────────────────────────────────────────────────────
 export {
