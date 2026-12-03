@@ -81,6 +81,26 @@ export function registerTradingAccount(
   })
 }
 
+/**
+ * `0x2::transfer::public_share_object<TradingAccount>(account)` — make a
+ * trading account created EARLIER IN THIS SAME PTB a shared object, so a
+ * TradeCap held by another wallet can use it (an address-owned account only
+ * ever appears in transactions its owner signs). Sui lets an object be shared
+ * only in the transaction that creates it: an existing account can never be
+ * converted. Append it last — the account is consumed by value.
+ */
+export function shareTradingAccount(
+  tx: Transaction,
+  ids: PackageIds,
+  bm: TransactionObjectArgument,
+): void {
+  tx.moveCall({
+    target: '0x2::transfer::public_share_object',
+    typeArguments: [`${ids.triexOriginal}::trading_account::TradingAccount`],
+    arguments: [bm],
+  })
+}
+
 // ─── Capabilities & proofs ───────────────────────────────────────────────────
 
 /** Which `trading_account` capability to mint. */

@@ -4,10 +4,13 @@ import type {
   TransactionResult,
 } from '@mysten/sui/transactions'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
+import { normalizeSuiAddress } from '@mysten/sui/utils'
 
 import { OrgHandle } from './armature/OrgClient'
 import { OrgsWriteApi } from './armature/OrgsApi'
 import { CoinsApi } from './coins/CoinsApi'
+import { prepareCoinInput } from './coins/funding'
+import { getTradingAccountCoinBalance } from './coins/onchain'
 import { resolvePackageIds } from './config'
 import { GATEWAY_URLS, resolveGateway } from './gateways'
 import { TriexClientError, TriexError } from './errors'
@@ -32,6 +35,7 @@ import {
   getPoolTradingFees,
   getTradingAccountAllowList,
   getTradingAccountCurrencyBalance,
+  getTradingAccountItemBalance,
   getWalletCurrencyBalance,
   toSsuObjectId,
   tradingAccountCapType,
@@ -46,7 +50,9 @@ import {
   claimOperatorShareItem,
   createPermissionlessPoolItem,
   depositCoin,
+  depositCoinWithCap,
   generateProofAsOwner,
+  generateProofAsTrader,
   mintTradingAccountCap,
   modifyOrderItem,
   newTradingAccount,
@@ -55,6 +61,7 @@ import {
   redeemReceipt,
   registerTradingAccount,
   revokeTradingAccountCap,
+  shareTradingAccount,
   withdrawAllCoin,
   withdrawAllMulticoin,
   withdrawCoin,
@@ -82,6 +89,8 @@ import type {
   ClaimOperatorShareParams,
   ClaimSettledParams,
   CreatePoolParams,
+  CreateSharedAccountParams,
+  CreateSharedAccountResult,
   CreatePoolResult,
   MintCapParams,
   MintCapResult,
@@ -127,6 +136,7 @@ import type {
   TradesPage,
   TradesParams,
   TradingAccount,
+  TraderConfig,
   TransactionExecutor,
   TriexClientConfig,
   TxResult,
@@ -186,6 +196,10 @@ export class TriexClient {
   private readonly address?: string
   /** Read-your-writes cache of resolved trading account ids, per owner (§12). */
   private readonly cachedTradingAccountIds = new Map<string, string>()
+  /** Trader mode: a TradeCap on someone else's shared account (`config.trader`). */
+  private readonly trader?: TraderConfig
+  /** The account `config.tradingAccountId` / `config.trader` names, if any. */
+  private readonly pinnedTradingAccountId?: string
 
   readonly account: AccountApi
   readonly balances: BalancesApi
@@ -247,6 +261,28 @@ export class TriexClient {
     this.suiClient = config.suiClient
     this.executor = config.executor
     this.address = config.address
+    if (config.trader) {
+      const { tradingAccountId, tradeCapId } = config.trader
+      if (!tradingAccountId || !tradeCapId) {
+        throw new TriexClientError(
+          TriexError.ValidationFailed,
+          '`trader` needs both `tradingAccountId` and `tradeCapId`.',
+        )
+      }
+      if (
+        config.tradingAccountId &&
+        normalizeSuiAddress(config.tradingAccountId) !==
+          normalizeSuiAddress(tradingAccountId)
+      ) {
+        throw new TriexClientError(
+          TriexError.ValidationFailed,
+          '`tradingAccountId` and `trader.tradingAccountId` name different accounts.',
+        )
+      }
+      this.trader = config.trader
+    }
+    this.pinnedTradingAccountId =
+      config.trader?.tradingAccountId ?? config.tradingAccountId
     this.tenant = config.tenant
     this.ids = resolvePackageIds(config.network ?? 'testnet', config.packageIds)
     this.pinnedIds = new Set(Object.keys(config.packageIds ?? {}))
@@ -409,6 +445,8 @@ export class TriexClient {
    * @internal
    */
   async resolveTradingAccountId(address: string): Promise<string | null> {
+    const pinned = this.pinnedAccountFor(address)
+    if (pinned) return pinned
     const cached = this.cachedTradingAccountIds.get(address)
     if (cached) return cached
     const structType = `${this.ids.triexOriginal}::trading_account::TradingAccount`
@@ -421,6 +459,130 @@ export class TriexClient {
     const objectId: string | undefined = page?.objects?.[0]?.objectId
     if (objectId) this.cachedTradingAccountIds.set(address, objectId)
     return objectId ?? null
+  }
+
+  /**
+   * @internal — the account `config.tradingAccountId` / `config.trader` pins,
+   * when `address` is this client's own (or no address is configured).
+   */
+  pinnedAccountFor(address: string): string | undefined {
+    if (!this.pinnedTradingAccountId) return undefined
+    if (
+      this.address &&
+      normalizeSuiAddress(address) !== normalizeSuiAddress(this.address)
+    ) {
+      return undefined
+    }
+    return this.pinnedTradingAccountId
+  }
+
+  /** @internal — the trader-mode config, when this client trades by TradeCap. */
+  traderConfig(): TraderConfig | undefined {
+    return this.trader
+  }
+
+  /**
+   * @internal — refuse an owner-only operation in trader mode, before
+   * anything is built. A TradeCap cannot withdraw (`withdraw*` call
+   * `generate_proof_as_owner`, which asserts the sender is the owner), mint,
+   * revoke or register.
+   */
+  refuseInTraderMode(action: string): void {
+    if (!this.trader) return
+    throw new TriexClientError(
+      TriexError.TraderNotPermitted,
+      `${action} needs the trading account's owner; this client trades ${this.trader.tradingAccountId} with a TradeCap, which cannot withdraw, mint or revoke caps, register, or deposit items. Ask the owner to do it.`,
+    )
+  }
+
+  /**
+   * @internal — a TradeProof for `bm`: `generate_proof_as_trader` with the
+   * configured TradeCap in trader mode, `generate_proof_as_owner` otherwise.
+   */
+  tradeProof(
+    tx: Transaction,
+    bm: TransactionObjectArgument,
+  ): TransactionObjectArgument {
+    return this.trader
+      ? generateProofAsTrader(
+          tx,
+          this.ids,
+          bm,
+          tx.object(this.trader.tradeCapId),
+        )[0]
+      : generateProofAsOwner(tx, this.ids, bm)[0]
+  }
+
+  /**
+   * @internal — trader mode: make sure the shared account holds `target` of
+   * `coinType`. The shortfall comes from THIS wallet via `deposit_with_cap`
+   * when a DepositCap is configured; otherwise it is an `InsufficientBalance`
+   * error, because a TradeCap cannot deposit.
+   */
+  async fundTraderDeficit(
+    tx: Transaction,
+    bm: TransactionObjectArgument,
+    coinType: string,
+    target: bigint,
+  ): Promise<void> {
+    const trader = this.trader
+    if (!trader) throw new Error('fundTraderDeficit outside trader mode')
+    const held = await getTradingAccountCoinBalance(
+      this.suiClient,
+      this.ids,
+      trader.tradingAccountId,
+      coinType,
+    )
+    if (held >= target) return
+    const label = coinType.split('::').pop() ?? 'coin'
+    if (!trader.depositCapId) {
+      throw new TriexClientError(
+        TriexError.InsufficientBalance,
+        `Trading account ${trader.tradingAccountId} holds ${held} ${label} but this order needs ${target}. A TradeCap cannot deposit: ask the owner to fund the account, or configure \`trader.depositCapId\` to top it up from this wallet.`,
+      )
+    }
+    const coin = await prepareCoinInput(
+      this.suiClient,
+      tx,
+      this.requireAddress(),
+      coinType,
+      target - held,
+      `Insufficient ${label} in this wallet to top up the shared trading account (deposit_with_cap).`,
+    )
+    depositCoinWithCap(
+      tx,
+      this.ids,
+      bm,
+      tx.object(trader.depositCapId),
+      coin,
+      coinType,
+    )
+  }
+
+  /**
+   * @internal — trader mode: a sell must already be covered by items in the
+   * shared account; a trader cannot deposit items.
+   */
+  async requireTraderItems(
+    collectionId: string,
+    assetId: bigint,
+    amount: bigint,
+  ): Promise<void> {
+    const trader = this.trader
+    if (!trader) throw new Error('requireTraderItems outside trader mode')
+    const { balance } = await getTradingAccountItemBalance(
+      this.suiClient,
+      this.ids,
+      trader.tradingAccountId,
+      collectionId,
+      assetId,
+    )
+    if (balance < amount) {
+      throw new TriexClientError(
+        TriexError.InsufficientBalance,
+        `Trading account ${trader.tradingAccountId} holds ${balance} of item ${assetId} but this sell needs ${amount}. A TradeCap cannot deposit items: ask the owner to deposit them.`,
+      )
+    }
   }
 
   /** @internal */
@@ -484,7 +646,15 @@ export class TriexClient {
     return toTxResult(res)
   }
 
-  /** @internal — the player's BM id, or a typed error when none exists. */
+  /**
+   * @internal — the player's BM id, or a typed error when none exists.
+   *
+   * Resolution order: the account `config.tradingAccountId` / `config.trader`
+   * pins; else the address's WALLET-OWNED account (fullnode
+   * `listOwnedObjects`). A shared account is never found implicitly — it has
+   * no address owner — so an owner holding both keeps operating the
+   * wallet-owned one unless the client is pointed at the shared one.
+   */
   async requireTradingAccountId(owner: string): Promise<string> {
     const id = await this.resolveTradingAccountId(owner)
     if (!id) {
@@ -553,7 +723,91 @@ class AccountApi {
   async get(address?: string): Promise<TradingAccount | null> {
     const owner = this.c.requireAddress(address)
     const id = await this.c.resolveTradingAccountId(owner)
-    return id ? { tradingAccountId: id, owner } : null
+    if (!id) return null
+    if (this.c.traderConfig() && this.c.pinnedAccountFor(owner) === id) {
+      // A trader's account belongs to someone else: read the real owner.
+      const res = await (this.c.suiClient as any).core
+        .getObject({ objectId: id, include: { json: true } })
+        .catch(() => null)
+      const onChainOwner = res?.object?.json?.owner
+      if (typeof onChainOwner === 'string') {
+        return { tradingAccountId: id, owner: onChainOwner }
+      }
+    }
+    return { tradingAccountId: id, owner }
+  }
+
+  /**
+   * Create a SHARED trading account owned by the client address and hand an
+   * agent a TradeCap on it, in one transaction:
+   * `trading_account::new` → `mint_trade_cap` → transfer to `trader`
+   * [→ `mint_deposit_cap` → transfer] [→ `deposit` of `initialDeposit` CRED]
+   * → `register_trading_account` → `transfer::public_share_object`.
+   *
+   * The agent can then place, modify and cancel orders and claim settled
+   * proceeds (a client with `config.trader`), but never withdraw: `withdraw*`
+   * require the owner's signature or a WithdrawCap. It can still LOSE value
+   * through bad trades, so what you deposit bounds what is at risk. Revoke the
+   * cap with `revokeCap()` on a client pointed at the account
+   * (`config.tradingAccountId`).
+   *
+   * A new account is needed because Sui only shares an object in the
+   * transaction that creates it — the wallet-owned account cannot be
+   * converted. The shared account is not picked up implicitly by this client
+   * afterwards (see `config.tradingAccountId`). Shared objects go through
+   * consensus, so its transactions are slightly slower.
+   * @throws `TraderNotPermitted` in trader mode; `ValidationFailed`
+   *   (non-positive `initialDeposit`); `AddressRequired` | `ExecutorRequired`;
+   *   `InsufficientBalance` when the wallet cannot cover `initialDeposit`;
+   *   `TransactionFailed` on-chain (`EMaxTradingAccountsReached` past 100
+   *   registered accounts).
+   */
+  async createShared(
+    params: CreateSharedAccountParams,
+  ): Promise<CreateSharedAccountResult> {
+    this.c.refuseInTraderMode('Creating a shared trading account')
+    if (params.initialDeposit !== undefined && params.initialDeposit <= 0n) {
+      throw new TriexClientError(
+        TriexError.ValidationFailed,
+        'initialDeposit must be positive (omit it to deposit nothing).',
+      )
+    }
+    const trader = normalizeSuiAddress(params.trader)
+    const owner = this.c.requireAddress()
+    const executor = this.c.requireExecutor()
+    const tx = new Transaction()
+    const [bm] = newTradingAccount(tx, this.c.ids)
+    const tradeCap = mintTradingAccountCap(tx, this.c.ids, bm, 'trade')
+    tx.transferObjects([tradeCap], trader)
+    if (params.depositCap) {
+      const depositCap = mintTradingAccountCap(tx, this.c.ids, bm, 'deposit')
+      tx.transferObjects([depositCap], trader)
+    }
+    if (params.initialDeposit !== undefined) {
+      const coin = await prepareWalletCoinInput(
+        this.c.suiClient,
+        tx,
+        owner,
+        this.c.ids.credCoinType,
+        params.initialDeposit,
+        'Insufficient CRED in the wallet for the initial deposit.',
+      )
+      depositCoin(tx, this.c.ids, bm, coin)
+    }
+    registerTradingAccount(tx, this.c.ids, bm)
+    shareTradingAccount(tx, this.c.ids, bm)
+    const res = await executeAndNormalize(executor, tx)
+    return {
+      ...toTxResult(res),
+      tradingAccountId: findCreatedTradingAccountId(res),
+      tradeCapId:
+        findCreatedObject(res, tradingAccountCapType(this.c.ids, 'trade'))
+          ?.objectId ?? null,
+      depositCapId: params.depositCap
+        ? (findCreatedObject(res, tradingAccountCapType(this.c.ids, 'deposit'))
+            ?.objectId ?? null)
+        : null,
+    }
   }
 
   /**
@@ -593,6 +847,7 @@ class AccountApi {
    *   `TransactionFailed` on-chain (e.g. `EMaxTradingAccountsReached`).
    */
   async register(): Promise<TxResult> {
+    this.c.refuseInTraderMode('Registering a trading account')
     const owner = this.c.requireAddress()
     const tradingAccountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -605,10 +860,11 @@ class AccountApi {
    * Mint a capability on the trading account and transfer it to `recipient`
    * (default: the owner). A TradeCap yields TradeProofs
    * (`generate_proof_as_trader`), a DepositCap / WithdrawCap moves funds in /
-   * out. NOTE: the SDK's trading account is an address-owned object, so only
-   * transactions its owner signs can use it as an input. Caps matter for
-   * accounts owned by an object (TRIEX-158) or shared; they do not let another
-   * wallet trade this one.
+   * out. NOTE: the SDK's default trading account is an address-owned
+   * object, so only transactions its owner signs can use it as an input. Caps
+   * matter for accounts owned by an object (TRIEX-158) or shared; they do not
+   * let another wallet trade a wallet-owned one — use `createShared()` for
+   * that.
    * @throws `ValidationFailed` (unknown kind); `AddressRequired` |
    *   `ExecutorRequired`; `TradingAccountNotFound`; `TransactionFailed`
    *   on-chain (`EMaxCapsReached` past 1000 live caps).
@@ -620,6 +876,7 @@ class AccountApi {
         `Unknown cap kind "${params.kind}" — expected trade, deposit or withdraw.`,
       )
     }
+    this.c.refuseInTraderMode('Minting a capability')
     const owner = this.c.requireAddress()
     const tradingAccountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -641,11 +898,13 @@ class AccountApi {
 
   /**
    * Revoke a Trade/Deposit/WithdrawCap by id (`revoke_trade_cap` removes any
-   * of the three from the allow-list). Owner-only.
-   * @throws `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
+   * of the three from the allow-list). Owner-only. To revoke an agent's cap
+   * on a shared account, point the client at it (`config.tradingAccountId`).
+   * @throws `TraderNotPermitted` in trader mode; `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
    *   `TransactionFailed` (`ECapNotInList` when the id is not listed).
    */
   async revokeCap(params: RevokeCapParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Revoking a capability')
     const owner = this.c.requireAddress()
     const tradingAccountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -678,8 +937,10 @@ class AccountApi {
   }
 
   /**
-   * #5 — deposit CRED from the wallet into the trading account.
-   * @throws `ValidationFailed` (non-positive amount); `AddressRequired` |
+   * #5 — deposit CRED from the wallet into the trading account. In trader
+   * mode it needs `trader.depositCapId` (`deposit_with_cap`).
+   * @throws `ValidationFailed` (non-positive amount); `TraderNotPermitted`
+   *   in trader mode without a DepositCap; `AddressRequired` |
    *   `ExecutorRequired`; `InsufficientBalance` when the wallet cannot cover
    *   the amount; `TransactionFailed` on an on-chain abort.
    */
@@ -692,6 +953,10 @@ class AccountApi {
     }
     const owner = this.c.requireAddress()
     this.c.requireExecutor()
+    const trader = this.c.traderConfig()
+    if (trader && !trader.depositCapId) {
+      this.c.refuseInTraderMode('Depositing without a DepositCap')
+    }
     const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
     const coin = await prepareWalletCoinInput(
       this.c.suiClient,
@@ -701,7 +966,17 @@ class AccountApi {
       params.amount,
       'Insufficient CRED in the wallet for this deposit.',
     )
-    depositCoin(tx, this.c.ids, bm, coin)
+    if (trader?.depositCapId) {
+      depositCoinWithCap(
+        tx,
+        this.c.ids,
+        bm,
+        tx.object(trader.depositCapId),
+        coin,
+      )
+    } else {
+      depositCoin(tx, this.c.ids, bm, coin)
+    }
     return this.c.finishBmTx(tx, bm, existingBmId, owner)
   }
 
@@ -714,6 +989,7 @@ class AccountApi {
    *   is needed but no character resolves; `TransactionFailed` on-chain.
    */
   async depositItems(params: DepositItemsParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Depositing items')
     const owner = this.c.requireAddress()
     this.c.requireExecutor()
     const vault = await this.c.indexer.hubVault(params.storageUnitId)
@@ -743,11 +1019,12 @@ class AccountApi {
   /**
    * #13 — withdraw CRED from the trading account to the wallet. Withdraw-all
    * on an empty trading account is an on-chain no-op success.
-   * @throws `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`
+   * @throws `TraderNotPermitted` in trader mode; `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`
    *   when no trading account exists; `TransactionFailed` on-chain (e.g.
    *   partial amount exceeding the balance).
    */
   async withdrawCurrency(params?: WithdrawCurrencyParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Withdrawing')
     const owner = this.c.requireAddress()
     const tradingAccountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -764,13 +1041,14 @@ class AccountApi {
   /**
    * #12 — withdraw items from the BM into the hangar at a hub: `amount` per
    * item, or the full balance when omitted.
-   * @throws `ValidationFailed` (non-positive amount); `AddressRequired` |
+   * @throws `TraderNotPermitted` in trader mode; `ValidationFailed` (non-positive amount); `AddressRequired` |
    *   `ExecutorRequired`; `TradingAccountNotFound`; `HubNotFound`;
    *   `CharacterNotFound` when no on-chain character resolves (pass
    *   `characterId` explicitly); `TransactionFailed` on-chain (e.g.
    *   `EMultiCoinBalanceTooLow` for an amount above the balance).
    */
   async withdrawItems(params: WithdrawItemsParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Withdrawing')
     if (params.items.some((i) => i.amount !== undefined && i.amount <= 0n)) {
       throw new TriexClientError(
         TriexError.ValidationFailed,
@@ -868,7 +1146,8 @@ class AccountApi {
    * By default this covers every item AND coin pool the sweepable manifest
    * reports with settled balances or turnover to fold; `poolIds` limits it
    * to those item pools. The proceeds then show up in `balances.currency()`
-   * / BM item balances and can be withdrawn.
+   * / BM item balances and can be withdrawn. In trader mode the proof comes
+   * from the TradeCap; proceeds still settle only into the account.
    * @throws `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
    *   `ValidationFailed` when there is nothing to claim or fold;
    *   `TransactionFailed` on-chain.
@@ -916,7 +1195,7 @@ class AccountApi {
 
     const tx = new Transaction()
     const bm = tx.object(tradingAccountId)
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     for (const pool of pools) {
       if (pool.claim) {
         withdrawSettledAmounts(tx, this.c.ids, {
@@ -1570,6 +1849,12 @@ class OrdersApi {
    * covers any split between matching and resting at any tier; what the
    * order does not use stays in the trading account. Asks need no quote —
    * their fee comes out of the proceeds.
+   *
+   * In trader mode (`config.trader`) the proof is `generate_proof_as_trader`
+   * and nothing is deposited from the hangar: a sell must already be in the
+   * account, and a bid's shortfall is either topped up via
+   * `deposit_with_cap` (with `trader.depositCapId`) or an
+   * `InsufficientBalance` error.
    * @throws `ValidationFailed` (non-positive price/quantity);
    *   `AddressRequired` | `ExecutorRequired`; `HubNotFound` | `PoolNotFound`;
    *   `InsufficientBalance` when the wallet/hangar cannot fund the deficit;
@@ -1592,7 +1877,13 @@ class OrdersApi {
     const poolId = await this.requirePool(vault.collectionId, params)
     const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
 
-    if (!isBid) {
+    if (!isBid && this.c.traderConfig()) {
+      await this.c.requireTraderItems(
+        vault.collectionId,
+        BigInt(params.assetId),
+        params.quantity,
+      )
+    } else if (!isBid) {
       await sourceItemsIntoTradingAccount(
         this.c.suiClient,
         tx,
@@ -1631,7 +1922,7 @@ class OrdersApi {
       await this.depositQuoteDeficit(tx, bm, existingBmId, owner, quoteAmount)
     }
 
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeLimitOrderItem(tx, this.c.ids, {
       poolId,
       bm,
@@ -1671,7 +1962,13 @@ class OrdersApi {
     const poolId = await this.requirePool(vault.collectionId, params)
     const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
 
-    if (!isBid) {
+    if (!isBid && this.c.traderConfig()) {
+      await this.c.requireTraderItems(
+        vault.collectionId,
+        BigInt(params.assetId),
+        params.quantity,
+      )
+    } else if (!isBid) {
       await sourceItemsIntoTradingAccount(
         this.c.suiClient,
         tx,
@@ -1704,7 +2001,7 @@ class OrdersApi {
       )
     }
 
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeMarketOrderItem(tx, this.c.ids, {
       poolId,
       bm,
@@ -1724,7 +2021,7 @@ class OrdersApi {
    */
   async cancel(params: CancelOrderParams): Promise<TxResult> {
     const { tx, bm, poolId, execute } = await this.beginCancelTx(params)
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     cancelOrderItem(tx, this.c.ids, {
       poolId,
       bm,
@@ -1748,7 +2045,7 @@ class OrdersApi {
     }
     const orderIds = params.orderIds.map(parseOrderId)
     const { tx, bm, poolId, execute } = await this.beginCancelTx(params)
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     cancelOrdersItem(tx, this.c.ids, { poolId, bm, proof, orderIds })
     return execute()
   }
@@ -1761,7 +2058,7 @@ class OrdersApi {
    */
   async cancelAll(params: CancelAllOrdersParams): Promise<TxResult> {
     const { tx, bm, poolId, execute } = await this.beginCancelTx(params)
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     cancelAllOrdersItem(tx, this.c.ids, { poolId, bm, proof })
     return execute()
   }
@@ -1779,7 +2076,7 @@ class OrdersApi {
       )
     }
     const { tx, bm, poolId, execute } = await this.beginCancelTx(params)
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     modifyOrderItem(tx, this.c.ids, {
       poolId,
       bm,
@@ -1871,6 +2168,9 @@ class OrdersApi {
     owner: string,
     target: bigint,
   ): Promise<void> {
+    if (this.c.traderConfig()) {
+      return this.c.fundTraderDeficit(tx, bm, this.c.ids.credCoinType, target)
+    }
     const bmBalance = existingBmId
       ? await getTradingAccountCurrencyBalance(
           this.c.suiClient,

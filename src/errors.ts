@@ -84,6 +84,13 @@ export enum TriexError {
   RouteNotFound = 'TRIEX_ROUTE_NOT_FOUND',
   /** The transaction executed but failed (aborted) on-chain. */
   TransactionFailed = 'TRIEX_TRANSACTION_FAILED',
+  /**
+   * The client is in trader mode (`config.trader`): it holds a TradeCap on
+   * someone else's shared trading account, and the operation needs the
+   * owner — withdrawals, cap minting / revocation, registration, item
+   * deposits. Refused before anything is built.
+   */
+  TraderNotPermitted = 'TRIEX_TRADER_NOT_PERMITTED',
   /** A wait helper (`untilIndexed`) gave up before the condition held. */
   Timeout = 'TRIEX_TIMEOUT',
   /** Placeholder — the code path is scaffolded but not yet implemented. */
