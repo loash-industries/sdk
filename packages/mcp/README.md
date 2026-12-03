@@ -4,7 +4,7 @@ A **keyless, multi-tenant MCP server** for the Trinary Exchange stack on EVE Fro
 
 Documentation: [docs.trinary.exchange](https://docs.trinary.exchange) (the TriEx trading API and TypeScript SDK). For read-only EVE Frontier data at scale, see [Voidwire](https://voidwire.xyz).
 
-Released in lockstep with [`@trinaryex/sdk`](https://www.npmjs.com/package/@trinaryex/sdk): **the MCP version always equals the SDK version it wraps.**
+Released in lockstep with [`@trinaryex/sdk`](https://www.npmjs.com/package/@trinaryex/sdk): **the MCP version always equals the SDK version it wraps.** Every package in this repository (`@trinaryex/core`, `markets`, `hauling`, `armature`, `sdk` and this one) is released at the same version from the same commit.
 
 ## Two invariants
 
@@ -28,7 +28,9 @@ The image is published to GHCR by the release workflow, tagged with the version
 it wraps and `latest`, and built for `linux/amd64` and `linux/arm64`. It runs
 unprivileged as `node`, carries a `/healthz` HEALTHCHECK, and ships with SBOM
 and provenance attestations — the same supply-chain posture as the npm package.
-Build it yourself with `docker build -t triex-mcp mcp/` from the repo root.
+Build it yourself from the repo root with
+`docker build -f packages/mcp/Dockerfile -t triex-mcp .` — the image is built
+against the SDK packages in the same checkout.
 
 ## Configuration
 
@@ -269,8 +271,13 @@ tx.setGasPayment(gasCoins)
 
 ## Development
 
+This package is the `packages/mcp` workspace of the SDK repository. Install
+and build from the repository root, then work here:
+
 ```bash
-npm ci
+npm ci                 # at the repository root: links every workspace package
+npm run build:sdk      # at the root: the SDK packages this server imports
+cd packages/mcp
 npm test          # unit, parity, schema-snapshot and tenancy suites
 npm run tscheck
 npm run lint:check && npm run prettier:check
@@ -278,11 +285,9 @@ npm run check:parity   # readable lock-step report (builds first)
 npm run build && npm start
 ```
 
-Working against an **unpublished** SDK change? The dependency is a published
-version, so a surface added in a sibling checkout is invisible here — and the
-parity gate would cheerfully report lock-step against a version that predates
-the work. `npm run link:sdk` copies the sibling build in so local checks tell
-the truth; `npm install` restores the published copy.
+`@trinaryex/sdk` resolves to the workspace's `packages/sdk`, not to a published
+version, so the parity gate always grades the SDK in the same checkout. Rebuild
+it (`npm run build:sdk` at the root) after changing the SDK.
 
 ### Lock-step with the SDK
 

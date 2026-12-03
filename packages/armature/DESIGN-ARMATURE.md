@@ -8,7 +8,7 @@ every player/officer entry point is reachable (§13.2), with the exclusions writ
 down (§13.3). Phase F in §10 records the port. MCP parity for the new surface is
 pending (done centrally). The original five phases completed 2026-09-11.
 **Package:** `@trinaryex/sdk` (repo: `sdk/`) — the second module of the umbrella SDK, a
-sibling to the trading surface described in [DESIGN.md](./DESIGN.md).
+sibling to the trading surface described in [DESIGN.md](../../DESIGN.md).
 **Audience:** organization officers, treasurers, and bots acting **on behalf of an org**
 rather than a personal wallet.
 **Target:** **testnet only**, the **`stillness`** tenant. Scoped to the Armature behavior
