@@ -61,7 +61,7 @@ Add `?tenant=` to read one EVE Frontier world, e.g. `POST /mcp?tenant=liminality
 
 ### Choosing toolsets
 
-The server offers about 200 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 87k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
+The server offers about 230 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 93k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
 
 ```
 POST /mcp?toolsets=markets:write,hauling
@@ -74,8 +74,8 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 |---|---|---|
 | `starter` (default) | A dozen common reads: discovery, item search, order book, display prices, fees, open orders, your account and balances, who is behind an address, system names, a route | 4k |
 | `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 8k |
-| `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 14k |
-| `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 5k / 11k |
+| `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 16k |
+| `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 5k / 12k |
 | `hauling` / `hauling:write` | Hauling jobs / post, accept, deliver and the rest of the lifecycle | 4k / 8k |
 | `map` | Solar systems, routes, characters and tribes, the item catalogue and recipes | 5k |
 | `explore` | Leaderboards of players and hubs by 30-day volume, and one search over characters and organizations | 1.5k |
@@ -86,7 +86,7 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 | `orgs:storage` | Organization shared storage: vault init, deposit, withdraw, grant, revoke, rekey | 10k |
 | `orgs:admin` | Organization setup: proposal types and bypasses, sub-units and lifecycle, freeze, upgrades | 21k |
 | `orgs:agents` | Agent seats: give an agent a budget and keep a kill switch (create, arm, fund, pause, resume, reclaim) | 10k |
-| `all` | Everything | 87k |
+| `all` | Everything | 93k |
 
 A write toolset includes its domain's reads (`hauling:write` brings `hauling`), and the token figures include them. On a server run with `TRIEX_MCP_MODE=read`, write toolsets list their reads only. Toolsets only filter: a tool has the same name in all of them.
 
