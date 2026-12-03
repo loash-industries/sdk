@@ -45,7 +45,7 @@ const minCheckpoint = {
   minCheckpoint: u64
     .optional()
     .describe(
-      'Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the gateway waits briefly and then answers with older data.',
+      'Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).',
     ),
 }
 

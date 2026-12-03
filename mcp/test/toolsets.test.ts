@@ -139,6 +139,26 @@ describe('selectTools', () => {
   })
 })
 
+describe('server instructions', () => {
+  it('carry the shared conventions once, at initialize', async () => {
+    const client = await connect(['starter'])
+    const text = client.getInstructions() ?? ''
+    for (const term of [
+      'find_tools',
+      'seat',
+      'unitId',
+      'proposed',
+      'minCheckpoint',
+    ])
+      expect([term, text.includes(term)]).toEqual([term, true])
+  })
+
+  it('do not repeat the title inside annotations', async () => {
+    const { tools } = await (await connect(['all'])).listTools()
+    for (const t of tools) expect(t.annotations?.title).toBeUndefined()
+  })
+})
+
 describe('discovery tools', () => {
   it('are listed with every toolset', async () => {
     for (const sets of [['starter'], ['map'], ['all']] as ToolsetName[][]) {
@@ -235,20 +255,20 @@ describe('discovery tools', () => {
  */
 describe('token budgets', () => {
   const BUDGETS: Partial<Record<ToolsetName, number>> = {
-    starter: 4_500,
-    markets: 8_500,
-    'markets:write': 16_500,
+    starter: 4_200,
+    markets: 8_000,
+    'markets:write': 15_500,
     coins: 3_500,
-    'coins:write': 10_500,
-    hauling: 4_500,
-    'hauling:write': 9_000,
-    map: 5_000,
+    'coins:write': 10_000,
+    hauling: 4_000,
+    'hauling:write': 8_500,
+    map: 4_800,
     keyspace: 1_100,
-    orgs: 7_000,
-    'orgs:write': 17_000,
-    'orgs:treasury': 25_500,
-    'orgs:storage': 12_000,
-    'orgs:admin': 25_500,
+    orgs: 6_700,
+    'orgs:write': 16_000,
+    'orgs:treasury': 23_500,
+    'orgs:storage': 11_300,
+    'orgs:admin': 23_200,
   }
 
   it.each(Object.entries(BUDGETS) as [ToolsetName, number][])(

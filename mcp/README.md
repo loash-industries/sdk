@@ -61,7 +61,7 @@ Add `?tenant=` to read one EVE Frontier world, e.g. `POST /mcp?tenant=liminality
 
 ### Choosing toolsets
 
-The server offers about 200 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 89k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
+The server offers about 200 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 83k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
 
 ```
 POST /mcp?toolsets=markets:write,hauling
@@ -73,18 +73,18 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 | Toolset | What's in it | ≈ tokens |
 |---|---|---|
 | `starter` (default) | A dozen common reads: discovery, item search, order book, display prices, fees, open orders, your account and balances, who is behind an address, system names, a route | 4k |
-| `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 8k |
-| `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 15k |
+| `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 7k |
+| `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 14k |
 | `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 3k / 9k |
 | `hauling` / `hauling:write` | Hauling jobs / post, accept, deliver and the rest of the lifecycle | 4k / 8k |
 | `map` | Solar systems, routes, characters and tribes, the item catalogue and recipes | 4k |
 | `keyspace` | Which keyspaces you can read, and their ACLs | 1k |
 | `orgs` | Organization reads: identity, seats, governance configs, proposals, treasury and vault balances | 6k |
-| `orgs:write` | Running an organization: create, members and board, metadata, vote, execute, encrypted entries | 16k |
-| `orgs:treasury` | Organization money: treasury payments, trading as the organization, its own currency | 23k |
-| `orgs:storage` | Organization shared storage: vault init, deposit, withdraw, grant, revoke, rekey | 11k |
-| `orgs:admin` | Organization setup: proposal types and bypasses, sub-units and lifecycle, freeze, upgrades | 23k |
-| `all` | Everything | 89k |
+| `orgs:write` | Running an organization: create, members and board, metadata, vote, execute, encrypted entries | 15k |
+| `orgs:treasury` | Organization money: treasury payments, trading as the organization, its own currency | 21k |
+| `orgs:storage` | Organization shared storage: vault init, deposit, withdraw, grant, revoke, rekey | 10k |
+| `orgs:admin` | Organization setup: proposal types and bypasses, sub-units and lifecycle, freeze, upgrades | 21k |
+| `all` | Everything | 83k |
 
 A write toolset includes its domain's reads (`hauling:write` brings `hauling`), and the token figures include them. On a server run with `TRIEX_MCP_MODE=read`, write toolsets list their reads only. Toolsets only filter: a tool has the same name in all of them.
 
@@ -97,6 +97,8 @@ A write toolset includes its domain's reads (`hauling:write` brings `hauling`), 
 So an agent on `starter` that finds it needs to deliver a haul can `find_tools("deliver haul")`, `describe_tool("prepare_hauling_deliver")` and `call_tool` it, or reconnect with `?toolsets=hauling:write`. The server is stateless, so there is no "enable this toolset" call: the URL is the selection, and every request carries it.
 
 **Upgrading from 6.x.** Before toolsets every request listed every tool. Add `?toolsets=all` to keep that, or better, name the toolsets your agent uses.
+
+**Shared conventions** (what `sender`, `seat` and `unitId` mean, the governance outcomes, how to check a prepared transaction before signing) are sent once in the server's `instructions` at initialize, so parameter descriptions can stay short.
 
 **Prepare tools' `outputSchema`** in `tools/list` gives the envelope's top-level fields with nested parts left open. Every prepare tool returns the same envelope, and repeating its full schema on each one cost about 28k tokens. The full shape is under [The prepare contract](#the-prepare-contract).
 
