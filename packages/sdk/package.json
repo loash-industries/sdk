@@ -1,0 +1,65 @@
+{
+  "name": "@trinaryex/sdk",
+  "version": "5.0.0",
+  "description": "TypeScript SDK for EVE Frontier on the Trinary Exchange stack: item and coin markets, Armature organizations and shared storage, hauling, and map/player data, with on-chain (Sui) transactions you sign yourself.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "DESIGN.md"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "prepack": "node ../../scripts/copy-package-docs.mjs"
+  },
+  "author": "@blurpesec",
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "dependencies": {
+    "@trinaryex/core": "5.0.0",
+    "@trinaryex/markets": "5.0.0",
+    "@trinaryex/hauling": "5.0.0",
+    "@trinaryex/armature": "5.0.0"
+  },
+  "peerDependencies": {
+    "@mysten/sui": "^2.16.0 || ^3.0.0",
+    "zod": "^4.0.0"
+  },
+  "keywords": [
+    "trinary-exchange",
+    "trading",
+    "sdk",
+    "sui",
+    "orderbook",
+    "eve-frontier",
+    "eve-frontier-trading",
+    "eve-frontier-market",
+    "eve-frontier-marketplace",
+    "marketplace",
+    "market-data",
+    "trading-bot",
+    "clob",
+    "armature",
+    "dao",
+    "governance",
+    "hauling",
+    "eve-frontier-sdk"
+  ],
+  "homepage": "https://docs.trinary.exchange",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loash-industries/sdk.git"
+  }
+}

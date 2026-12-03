@@ -31,7 +31,7 @@ import {
   TriexError,
   executeAndNormalize,
   transactions,
-} from '../dist/index.js'
+} from '../packages/sdk/dist/index.js'
 
 const apiKey = process.env.TRINARY_API_KEY ?? process.env.TRIEX_API_KEY
 const ownerSecret = process.env.OWNER_PRIVATE_KEY

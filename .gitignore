@@ -5,6 +5,11 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# copied into each package at pack time (scripts/copy-package-docs.mjs)
+packages/*/LICENSE
+packages/sdk/README.md
+packages/sdk/DESIGN.md
+
 # test / coverage
 coverage/
 

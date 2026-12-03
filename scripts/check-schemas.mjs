@@ -36,7 +36,7 @@ const result = spawnSync(
   [
     '--experimental-vm-modules',
     join(root, 'node_modules', '.bin', 'jest'),
-    'test/schema-conformance.test.ts',
+    'packages/core/test/schema-conformance.test.ts',
   ],
   { cwd: root, env, stdio: 'inherit' },
 )

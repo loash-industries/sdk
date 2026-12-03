@@ -12,7 +12,7 @@
  */
 import { SuiGrpcClient } from '@mysten/sui/grpc'
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
-import { TriexClient, TriexClientError, TriexError } from '../dist/index.js'
+import { TriexClient, TriexClientError, TriexError } from '../packages/sdk/dist/index.js'
 
 const apiKey = process.env.TRINARY_API_KEY ?? process.env.TRIEX_API_KEY
 const secret = process.env.SUI_PRIVATE_KEY

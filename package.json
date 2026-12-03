@@ -1,23 +1,20 @@
 {
-  "name": "@trinaryex/sdk",
+  "name": "trinaryex-sdk-workspace",
   "version": "5.0.0",
-  "description": "TypeScript SDK for EVE Frontier on the Trinary Exchange stack: item and coin markets, Armature organizations and shared storage, hauling, and map/player data, with on-chain (Sui) transactions you sign yourself.",
+  "private": true,
+  "description": "Workspace root for the Trinary Exchange SDK packages and MCP server. Not published; see packages/.",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
-  },
-  "files": [
-    "dist",
-    "README.md",
-    "DESIGN.md"
+  "workspaces": [
+    "packages/core",
+    "packages/markets",
+    "packages/hauling",
+    "packages/armature",
+    "packages/sdk",
+    "packages/mcp"
   ],
   "scripts": {
-    "build": "vite build",
+    "build": "npm run build --workspaces",
+    "build:sdk": "npm run build -w @trinaryex/core -w @trinaryex/markets -w @trinaryex/hauling -w @trinaryex/armature -w @trinaryex/sdk",
     "generate:error-codes": "node scripts/generate-error-codes.mjs",
     "check:error-codes": "node scripts/generate-error-codes.mjs --check",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
@@ -25,24 +22,16 @@
     "check:gateway": "node scripts/check-gateway.mjs",
     "refresh:gateway": "node scripts/check-gateway.mjs --refresh",
     "check:schemas": "node scripts/check-schemas.mjs",
-    "prettier": "prettier --write '{src,test}/**/*.ts'",
-    "prettier:check": "prettier --check '{src,test}/**/*.ts'",
-    "lint": "eslint --cache '{src,test}/**/*.ts'",
-    "lint:check": "eslint --cache '{src,test}/**/*.ts'",
-    "lint:fix": "eslint --cache --fix '{src,test}/**/*.ts'",
+    "prettier": "prettier --write 'packages/{core,markets,hauling,armature,sdk}/{src,test}/**/*.ts'",
+    "prettier:check": "prettier --check 'packages/{core,markets,hauling,armature,sdk}/{src,test}/**/*.ts'",
+    "lint": "eslint --cache 'packages/{core,markets,hauling,armature,sdk}/{src,test}/**/*.ts'",
+    "lint:check": "eslint --cache 'packages/{core,markets,hauling,armature,sdk}/{src,test}/**/*.ts'",
+    "lint:fix": "eslint --cache --fix 'packages/{core,markets,hauling,armature,sdk}/{src,test}/**/*.ts'",
     "tscheck": "tsc --noEmit",
     "release": "semantic-release"
   },
   "author": "@blurpesec",
   "license": "MIT",
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/",
-    "access": "public"
-  },
-  "peerDependencies": {
-    "@mysten/sui": "^2.16.0 || ^3.0.0",
-    "zod": "^4.0.0"
-  },
   "devDependencies": {
     "@commitlint/cli": "^18.0.0",
     "@commitlint/config-conventional": "^18.0.0",
@@ -78,7 +67,7 @@
     "testRegex": ".test.ts$",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/mcp/"
+      "<rootDir>/packages/mcp/"
     ],
     "transform": {
       "^.+\\.ts$": [
@@ -93,7 +82,7 @@
       ".ts"
     ],
     "collectCoverageFrom": [
-      "src/**/*.{ts,js}"
+      "packages/{core,markets,hauling,armature,sdk}/src/**/*.{ts,js}"
     ],
     "testEnvironment": "node",
     "coverageDirectory": "./coverage",
@@ -104,30 +93,12 @@
         "functions": 89,
         "lines": 89
       }
+    },
+    "moduleNameMapper": {
+      "^@trinaryex/(core|markets|hauling|armature|sdk)$": "<rootDir>/packages/$1/src/index.ts"
     }
   },
-  "keywords": [
-    "trinary-exchange",
-    "trading",
-    "sdk",
-    "sui",
-    "orderbook",
-    "eve-frontier",
-    "eve-frontier-trading",
-    "eve-frontier-market",
-    "eve-frontier-marketplace",
-    "marketplace",
-    "market-data",
-    "trading-bot",
-    "clob",
-    "armature",
-    "dao",
-    "governance",
-    "hauling",
-    "eve-frontier-sdk"
-  ],
   "homepage": "https://docs.trinary.exchange",
-  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/loash-industries/sdk.git"

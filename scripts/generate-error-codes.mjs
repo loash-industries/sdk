@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regenerates src/moveAbortCatalog.generated.ts from the Move contract sources.
+// Regenerates packages/core/src/moveAbortCatalog.generated.ts from the Move contract sources.
 //
 //   node scripts/generate-error-codes.mjs [--contracts <path>] [--armature <path>]
 //     [--armature-vault <path>] [--armature-trading <path>] [--check]
@@ -26,7 +26,7 @@ import { buildCatalog } from './parse-move-errors.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SDK_ROOT = join(HERE, '..')
-const OUT = join(SDK_ROOT, 'src', 'moveAbortCatalog.generated.ts')
+const OUT = join(SDK_ROOT, 'packages', 'core', 'src', 'moveAbortCatalog.generated.ts')
 
 function arg(flag) {
   const i = process.argv.indexOf(flag)
