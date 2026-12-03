@@ -1575,6 +1575,38 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     ],
     "type": "object",
   },
+  "org_agent_seat_status": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "address": {
+        "description": "The acting address; per-request because this server is keyless.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization object id — the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to open the handle through; not needed for the read.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "address",
+      "unitId",
+    ],
+    "type": "object",
+  },
   "org_batch": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
@@ -3390,6 +3422,292 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
       "orgId",
       "sender",
       "addresses",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_configure": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "agent": {
+        "description": "The agent’s address.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "baseTypes": {
+        "description": "Coin-pool base coins the agent may trade.",
+        "items": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "type": "array",
+      },
+      "fundingCooldownMs": {
+        "description": "Minimum ms between two treasury → trading-account moves.",
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer",
+      },
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "orderCooldownMs": {
+        "description": "Minimum ms between two placements of one order slot.",
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "quoteType": {
+        "description": "Default CRED.",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "unitId",
+      "agent",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_create": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "guardian": {
+        "description": "The human-side seat member whose vote the envelope needs. Default: sender. Must not be the agent.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "metadataUri": {
+        "description": "Already-uploaded charter metadata.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "name": {
+        "minLength": 1,
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "Parent unit to create the seat under (default: the seat).",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "name",
+      "metadataUri",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_fund": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "amount": {
+        "description": "Raw base units, as a decimal string.",
+        "pattern": "^\\d+$",
+        "type": "string",
+      },
+      "coinType": {
+        "description": "Default CRED.",
+        "type": "string",
+      },
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "unitId",
+      "amount",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_pause": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "unitId",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_reclaim": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "agent": {
+        "description": "The agent to remove.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "pause": {
+        "type": "boolean",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "unitId",
+      "agent",
+    ],
+    "type": "object",
+  },
+  "prepare_org_agent_seat_resume": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "metadataIpfs": {
+        "description": "IPFS reference recorded on the proposal. Upload it first.",
+        "minLength": 1,
+        "type": "string",
+      },
+      "orgId": {
+        "description": "Organization id: the root or any unit in its tree.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "seat": {
+        "description": "Unit to act through (whose board votes). Default: your highest seat.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "sender": {
+        "description": "Address that will sign; its board seats are resolved.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+      "unitId": {
+        "description": "The agent seat — a child unit prepare_org_agent_seat_create made.",
+        "pattern": "^0x[0-9a-fA-F]{1,64}$",
+        "type": "string",
+      },
+    },
+    "required": [
+      "orgId",
+      "sender",
+      "unitId",
     ],
     "type": "object",
   },

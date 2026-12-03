@@ -321,6 +321,7 @@ org.freeze.read/freezeType/unfreezeType/unfreeze/setMaxDuration/updateExempt/tra
 org.entries.list/publish/update/edit/rotateEpoch/remove                // member-gated, no vote
 org.upgrade.propose(...)
 org.capabilities.list/enableBypass/disableBypass
+org.agentSeat.create/configure/fund/pause/resume/reclaim/status         // §14, composed from the groups above
 
 // ── handle: shared storage (OuReceiptVault) ─────────────────────────────────
 org.vault.atHub(hubId): Promise<HubDaoVault[]>                         // E1  indexer
@@ -1016,3 +1017,180 @@ the framework default for the type-admin meta-types), `COMPOSITE_TYPE_CONFIG` (5
 `encrypted_entry` is member-gated by design — any current board member may publish,
 edit, re-key or remove with no permission bit — and the SDK exposes it as such
 (`org.entries`, plain `TxResult`).
+
+---
+
+## 14. Agent seats (`org.agentSeat`, `armature/agentSeat.ts`)
+
+The strategy calls for an **agent seat**: an organizational unit that is funded on a
+schedule, whose permissions are rate-limited, and that the parent can pause or reclaim.
+Armature sets the envelope. Each order comes from the agent directly, with no vote per
+order. Solo players need the same thing: a one-person org that runs an agent needs a
+budget and a kill switch.
+
+This section builds that from existing contracts. No Move changes. Where the strategy
+asks for something the contracts cannot enforce, the text says so, and §14.6 lists those
+gaps as input for a contract upgrade.
+
+### 14.1 What a seat is
+
+A seat is a `CreateSubOU` child of the acting unit. Nothing else is new.
+
+| Object | Held by | Role |
+|---|---|---|
+| Seat `OU` (board = guardian + agent) | shared | The agent's own board. It votes alone on trading types only. |
+| Seat `TreasuryVault` | shared, the seat's own | The budget. |
+| `TradingCustody` + `TradingAccount` | shared, the seat's own (made in `configure`) | Where the budget trades. Only `armature_trading` handlers can borrow its caps, and each asserts `custody.ou_id == ticket OU`. |
+| `SubOUControl` for the seat | the **parent's** `CapabilityVault` | The kill switch: `PauseSubOUExecution`, `UnpauseSubOUExecution`, `ControllerBatchRemoveMembers`. |
+| Seat `FreezeAdminCap` | the parent's `CapabilityVault` (`execute_create_subou` stores it there) | Not used by the seat flow. |
+
+The **guardian** is the human-side member (default: whoever calls `create`). The
+**agent** is the agent's address. The seat's board has exactly these two members.
+
+### 14.2 Why the envelope holds
+
+Board voting is weight-1. On a board of two, one vote is 50% of the snapshot weight:
+
+- **Trading types are single-vote.** `configure` enables them at quorum 1 bps, so
+  `2 × 1 ≤ 10000` and the agent executes each order in one `submit_vote_execute`.
+  `DepositCoinToBook` carries `TREASURY_WITHDRAW` at 80% approval. A lone YES is 100%
+  approval, so that still passes.
+- **`EnableProposalType` and `UpdateProposalConfig` need both votes.** The chain holds
+  them to `quorum × approval ≥ 80%` of the whole board (`ou::assert_config_floors`,
+  `EEnableQuorumTooLow` / `EUpdateConfigQuorumTooLow`). One vote in two never meets
+  that, and no config change can lower it.
+- **Every other default sub-unit slot is raised to quorum 10000 by `configure`.** That
+  covers `SetBoard`, `AddMember`, `RemoveMember`, `BatchAddMembers`,
+  `BatchRemoveMembers`, `CharterUpdate`, `DisableProposalType`, `TransferFreezeAdmin`,
+  `UnfreezeProposalType` and `Composite`. Their default 50% quorum would let a lone member
+  remove the other member and so turn the 80% floors into single-vote types.
+- **Hierarchy and bypass types cannot be enabled at all** on a controlled sub-unit
+  (`ou::is_subou_blocked_type`). That covers `SpawnOU`, `SpinOutSubOU`, `CreateSubOU`,
+  `EnableBypassType` and `DisableBypassType`.
+- **The parent acts through `privileged_submit`, which never touches the seat's
+  voting.** The agent cannot block a pause or its own removal, and cannot undo
+  `controller_paused` (`ou::set_controller_paused` asserts a privileged request).
+
+**Three trading types are left out on purpose:**
+
+- `CreateMulticoinPool` spends the treasury on a fee.
+- `SweepMulticoinToOuVault` and `DepositFromOuVaultToBook` move items through an
+  `OuReceiptVault`. `deposit_receipt` gates on the *sender's* roles, so an agent with a
+  deposit role on a vault it controls could sweep the seat's items into it.
+
+Without these three, value can leave the seat only through a trade.
+
+`status()` checks this from the chain. `envelope.gaps` lists every guarded type that a
+lone vote could pass at the seat's current board size, and `envelope.holds` is true only
+when that list is empty and the board has at least two members.
+
+### 14.3 Lifecycle
+
+| Step | Call | Who signs | Outcome |
+|---|---|---|---|
+| Create | `agentSeat.create({ name, metadataUri, guardian? })` | Parent board | `executed` (with `unitId`), `proposed`, or `blocked` (`CreateSubOU` is not a default slot, so enable it first). |
+| Arm | `agentSeat.configure({ unitId, agent, orderCooldownMs?, fundingCooldownMs?, quoteType?, baseTypes? })` | Guardian, while the seat's **only** member | `executed` or `blocked`. Never `proposed`. |
+| Fund / top up | `agentSeat.fund({ unitId, amount, coinType? })` | Parent board (`SendCoinToOU<T>` on the parent) | Any of the three. |
+| Trade | `(await client.org(unitId)).orders.*` | Agent | Single-vote, one transaction per order. |
+| Pause / resume | `agentSeat.pause` / `resume` | Parent board, via control | Any of the three. |
+| Reclaim | `agentSeat.reclaim({ unitId, agent, pause? })` | Parent board, via control **only** | Any of the three. |
+| Wind down | `resume`, then the guardian runs `orders.cancel*`, `sweepCoin`, enables `SendCoinToOU<T>` on the seat, then `treasury.sendToOrg` to the parent | Guardian (now the sole member) | Ordinary group calls. |
+
+**`configure` is one PTB of single-vote executions.** It enables the trading slots,
+runs `SetupTradingAccount`, raises the locked types and adds the agent. It must come
+after `create`, in a second transaction: `execute_create_subou` shares the new OU by
+value, so later commands in the same PTB cannot use it, and `CreateSubOU` carries no
+config overrides. It cannot be a composite, because enabling a type with a permission
+bit is a grant (`EGrantInComposite`).
+
+`SetupTradingAccount` runs in the same PTB that enables its slot. The resolver reads
+current chain state, so it cannot see that slot. The step therefore rides the strategy
+the resolver chose for every other step: own-execute on a one-member board. The agent is
+added last, so every step votes on a board of one. `configure` also bypasses the
+one-account-per-org guard in `orders.ensureAccount`, because a seat is meant to hold its
+own account.
+
+**Reclaim strips the seat's own adapter** (`own: undefined`) and routes only through the
+parent's `ControllerBatchRemoveMembers`. A vote on the seat would need the agent's own
+YES at the 100% quorum.
+
+### 14.4 Enforced on-chain vs. by the owner
+
+| Property | Enforced on-chain? | How |
+|---|---|---|
+| Budget ceiling | **Yes** | The seat can spend only what its treasury and trading account hold. |
+| No direct withdrawal | **Yes** | The seat has no `SendCoin*` type, and the agent cannot enable one alone. Custody caps are borrowable only by `armature_trading` handlers, which sweep only to the seat's own treasury. |
+| Envelope immutable by the agent | **Yes** | See §14.2. |
+| Order-rate limit | **Yes, per slot** | `cooldown_ms` on each placement slot. Each slot has its own budget: `PlaceLimitOrder<Q>`, `PlaceMarketOrder<Q>`, and each `PlaceLimitOrderCoin<B,Q>`. Cancels and sweeps are never limited. |
+| Funding-rate limit (treasury → book) | **Yes, frequency only** | `cooldown_ms` on `DepositCoinToBook<T>`. There is no amount-per-epoch cap. |
+| Pause | **Yes** | `controller_paused` blocks every seat execution (`board_voting`, `composite`, `external_execution`). |
+| Reclaim | **Yes** | `ControllerBatchRemoveMembers` via `SubOUControl`. |
+| Funding *schedule* | **No** | Nothing on Sui runs on its own. The owner, or a keeper holding a parent seat, calls `fund` on a schedule. Each call is a parent governance write. |
+| Order size or notional cap | **No** | The only bound is the balance. |
+| Trade quality or counterparty | **No** | See §14.5. |
+| Pause cancels resting orders | **No** | Resting orders stay live and can fill while the seat is paused. |
+| Kill-switch latency | **Depends on the parent** | Pause is a governance action on the parent. It is one transaction only when the parent's `PauseSubOUExecution` config is single-vote for the caller. Configure it that way. |
+
+`SendSmallPayment<T>` was considered as a capped drip from the parent. Its cap is real
+(1% of the *parent's* balance per 24h, held in `SmallPaymentState`), but the constants are
+fixed. The recipient is an address, so it would land in the seat treasury only via
+`treasury.claim`. It still needs a parent vote per payment, so it adds a cap, not a
+schedule. `MintAllowance<T>` caps each call but not each period, so it is not a budget.
+
+### 14.5 Threats
+
+- **The agent trades the budget away.** It can quote at absurd prices against an account
+  it controls, or simply trade badly. This cannot be prevented: the chain cannot tell a
+  bad trade from a good one. **The budget is the bound.** Keep the seat's balance at what
+  you are willing to lose, and top it up often in small amounts instead of once in a
+  large one.
+- **Resting orders outlive a pause.** To flatten, run reclaim, then resume, then have
+  the guardian cancel and sweep. Until then, live bids can still fill.
+- **A slow `PauseSubOUExecution` config on the parent.** If pausing takes a parent vote,
+  the kill switch takes as long as that vote. `status()` shows the seat's flags, not the
+  parent's configs.
+- **Guardian key compromise.** The guardian and the agent together can change anything
+  on the seat. The parent can still pause the seat and remove either member.
+- **Indexer lag.** `configure`, `fund`, `pause` and `status` find the seat in the
+  handle's tree, which the indexer serves. Right after `create`, re-open the handle once
+  the new unit is indexed. Membership itself is read from the roster table, which is
+  always current.
+
+### 14.6 What the contracts cannot do today (upgrade input)
+
+1. **Scheduled funding.** Nothing lets a child *pull* an allowance from its parent at a
+   fixed rate. A `StreamToSubOU<T>` / `SeatAllowance<T>` type state on the parent would
+   fix this: a permissionless crank moves `min(rate × elapsed, cap)` from the parent
+   treasury to the child treasury. `armature::spend_guard::SpendWindow` already exists
+   for the per-epoch cap but is wired to nothing.
+2. **Value-based rate limits on trading.** Cooldowns limit how often, not how much.
+   `DepositCoinToBook` (or the order handlers) needs a per-epoch `SpendWindow` and a
+   per-order max notional, configurable per OU as type state.
+3. **One rate limit across slots.** Cooldowns are per Move type, so limit orders, market
+   orders and each coin pair each get their own allowance. This needs a shared seat-wide
+   counter.
+4. **A pause that flattens.** This needs controller-callable trading types, such as
+   `ControllerCancelAll` and `ControllerSweepToTreasury` through `SubOUControl`, so a
+   kill switch can cancel resting orders and recover the trading account without
+   unpausing the agent.
+5. **Recovering coins from the child's treasury.** No `Control*` treasury type exists.
+   Today recovery takes reclaim, then resume, then the guardian enabling and executing
+   `SendCoinToOU` on the seat. A `ControllerSweepTreasury<T>` would do it in one
+   transaction.
+6. **Atomic creation.** `CreateSubOU` has no `config_overrides`, although
+   `ou::create_subou_configured` exists, and a grant cannot ride in a composite. An
+   armed seat therefore takes two transactions and two signers. A `CreateSubOU` that
+   carries `vector<ProposalTypeInit>`, including bit-holding trading types under the
+   parent's vote, would make it one.
+7. **Asymmetric roles on one board.** Weight-1 voting cannot express "the guardian may
+   act alone and the agent may not". The seat approximates it with a 100% quorum plus
+   the parent's control. Per-member weights, or a per-type proposer allowlist, would
+   express it directly.
+8. **Items in and out of a seat.** `OuReceiptVault::deposit_receipt` trusts the sender's
+   roles, so item sweeps are excluded, and items the agent buys can only be sold, not
+   parked. Restricting `SweepMulticoinToOuVault` to vaults registered to the ticket's OU
+   would make item budgets safe.
+9. **A pause-only key.** The seat's `FreezeAdminCap` sits in the parent's vault and is
+   usable only by vote. A cap that a named address holds, able only to set
+   `controller_paused`, would give a solo owner a no-vote kill switch even on a
+   multi-member parent.

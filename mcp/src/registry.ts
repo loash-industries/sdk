@@ -3,6 +3,10 @@ import { coinPrepareTools } from './tools/coinsPrepare.js'
 import { haulingTools } from './tools/hauling.js'
 import { haulingPrepareTools } from './tools/haulingPrepare.js'
 import { keyspaceTools } from './tools/keyspace.js'
+import {
+  orgAgentSeatPrepareTools,
+  orgAgentSeatReadTools,
+} from './tools/orgAgentSeat.js'
 import { orgTools } from './tools/org.js'
 import { orgLifecycleTools } from './tools/orgLifecycle.js'
 import { orgPrepareTools } from './tools/orgPrepare.js'
@@ -20,10 +24,12 @@ export const ALL_TOOLS: ToolDef[] = [
   ...coinTools,
   ...keyspaceTools,
   ...orgTools,
+  ...orgAgentSeatReadTools,
   ...prepareTools,
   ...coinPrepareTools,
   ...orgPrepareTools,
   ...orgLifecycleTools,
+  ...orgAgentSeatPrepareTools,
   ...haulingPrepareTools,
 ]
 
@@ -104,6 +110,7 @@ export function toolsForMode(mode: ServerMode): ToolDef[] {
         ...coinTools,
         ...keyspaceTools,
         ...orgTools,
+        ...orgAgentSeatReadTools,
       ]
     : ALL_TOOLS
 }

@@ -269,6 +269,7 @@ describe('token budgets', () => {
     'orgs:treasury': 23_500,
     'orgs:storage': 11_300,
     'orgs:admin': 23_200,
+    'orgs:agents': 10_500,
   }
 
   it.each(Object.entries(BUDGETS) as [ToolsetName, number][])(

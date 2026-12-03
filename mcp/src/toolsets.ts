@@ -29,6 +29,7 @@ export type WriteToolset =
   | 'orgs:treasury'
   | 'orgs:storage'
   | 'orgs:admin'
+  | 'orgs:agents'
 
 export type ToolsetName = ReadToolset | WriteToolset | 'starter' | 'all'
 
@@ -107,6 +108,11 @@ export const TOOLSETS: readonly ToolsetInfo[] = [
     summary:
       'Organization setup: proposal types and bypasses, sub-units and lifecycle, emergency freeze, upgrades.',
   },
+  {
+    name: 'orgs:agents',
+    summary:
+      'Agent seats: give an agent a budget and keep a kill switch — create, arm, fund, pause, resume, reclaim.',
+  },
   { name: 'all', summary: 'Every tool. Large: prefer naming toolsets.' },
 ]
 
@@ -169,6 +175,7 @@ const ORG_WRITE_BY_GROUP: Record<string, WriteToolset> = {
   'org.units': 'orgs:admin',
   'org.freeze': 'orgs:admin',
   'org.upgrade': 'orgs:admin',
+  'org.agentSeat': 'orgs:agents',
 }
 
 /** The domain a tool belongs to, from the SDK method it wraps. */
