@@ -12,7 +12,7 @@
 // Nothing rejects that — the property is simply dropped on the way through, and
 // the caller gets a successful, silently unfiltered response. Coverage alone
 // cannot see it, so `diffParams` checks the arguments too.
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
@@ -53,7 +53,10 @@ const ROOT_PROPERTY_SKIP = {
 
 /**
  * Namespaced API classes declared OUTSIDE `TriexClient.d.ts`, as
- * `<namespace> → <path relative to the declaration directory>`.
+ * `<namespace> → { pkg, file, legacy }`: the workspace package that declares the
+ * class and its declaration file there, plus the path relative to the SDK's
+ * declaration directory from before the SDK was split into packages (one
+ * `dist/` holding every module), so an older installed SDK still resolves.
  *
  * `NAMESPACE_CLASSES` alone is not enough for these: the scan walks one file's
  * statements, so a group living in its own module is invisible no matter what
@@ -62,8 +65,31 @@ const ROOT_PROPERTY_SKIP = {
  * against an installed SDK predating the module.
  */
 const EXTERNAL_NAMESPACE_FILES = {
-  orgs: join('armature', 'OrgsApi.d.ts'),
-  org: join('armature', 'OrgClient.d.ts'),
+  orgs: {
+    pkg: '@trinaryex/armature',
+    file: 'OrgsApi.d.ts',
+    legacy: join('armature', 'OrgsApi.d.ts'),
+  },
+  org: {
+    pkg: '@trinaryex/armature',
+    file: 'OrgClient.d.ts',
+    legacy: join('armature', 'OrgClient.d.ts'),
+  },
+}
+
+/**
+ * Where an external namespace's declarations are, or null when neither layout
+ * has them. Real paths: TriexClient.d.ts reaches the same file through the
+ * package's symlink, and the checker must see ONE declaration of each class.
+ */
+function externalDeclarationPath(declarationPath, { pkg, file, legacy }) {
+  const old = join(dirname(declarationPath), legacy)
+  if (existsSync(old)) return old
+  try {
+    return realpathSync(resolvePackageDeclaration(pkg, file, pkg.split('/')))
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -415,8 +441,8 @@ export function readSdkSurface(declarationPath = sdkDeclarationPath()) {
   // so it has to be rooted explicitly or the checker never loads it.
   const readOnlyPath = join(dirname(declarationPath), `${READ_ONLY_CLASS}.d.ts`)
   const externalFiles = Object.values(EXTERNAL_NAMESPACE_FILES)
-    .map((rel) => join(dirname(declarationPath), rel))
-    .filter((path) => existsSync(path))
+    .map((entry) => externalDeclarationPath(declarationPath, entry))
+    .filter((path) => path !== null)
   const roots = [
     declarationPath,
     ...(existsSync(readOnlyPath) ? [readOnlyPath] : []),

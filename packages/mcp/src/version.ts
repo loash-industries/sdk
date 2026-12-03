@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 /**
  * Package version, read from the manifest at startup.
  *
- * This mirrors `@trinaryex/sdk` exactly: releases are cut from the SDK's
- * version, so an MCP version always names the SDK it wraps.
+ * This mirrors `@trinaryex/sdk` exactly: every package in the repository is
+ * released at one version, so an MCP version always names the SDK it wraps.
  */
 export function packageVersion(): string {
   try {

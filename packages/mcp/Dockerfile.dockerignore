@@ -1,0 +1,17 @@
+# Context is the repository root (see the Dockerfile). Send only what the build
+# reads: the workspace manifests and lockfile, the shared tsconfig, and each
+# package's sources and build config.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!packages/*/package.json
+!packages/*/tsconfig*.json
+!packages/*/vite.config.ts
+!packages/*/src/**
+
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.eslintcache
