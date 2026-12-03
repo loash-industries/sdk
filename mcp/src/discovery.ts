@@ -1,11 +1,16 @@
-import { TriexClientError, TriexError } from '@trinaryex/sdk'
+import {
+  explainMoveAbortDetailed,
+  TriexClientError,
+  TriexError,
+} from '@trinaryex/sdk'
 import { z } from 'zod'
 import { fail, ok, type ToolResponse } from './result.js'
 import { TOOLSETS, toolsetOf } from './toolsets.js'
 import type { ToolDef } from './tools/types.js'
 
 /**
- * The three tools that reach the whole surface from any toolset.
+ * Tools listed with every toolset: the three that reach the whole surface,
+ * plus explain_abort, which every agent with a failed transaction needs.
  *
  * A request lists only the toolsets it named, so an agent that discovers it
  * needs something else has two ways to get it: reconnect with that toolset in
@@ -171,6 +176,24 @@ export function metaTools(
       },
     },
     {
+      name: 'explain_abort',
+      title: 'Explain a Move abort',
+      description:
+        'Turn a failed transaction\'s error (e.g. effects.status.error, "MoveAbort(... ) in command 2") into the abort\'s module, constant name, a readable explanation and its source line. Returns explained:false when the text holds no Move abort.',
+      inputShape: {
+        error: z
+          .string()
+          .min(1)
+          .describe('The error text from the failed transaction.'),
+      },
+      handler: async (args) => {
+        const detail = explainMoveAbortDetailed(String(args.error))
+        return ok(
+          detail ? { explained: true, ...detail } : { explained: false },
+        )
+      },
+    },
+    {
       name: 'call_tool',
       title: 'Call a tool',
       description:
@@ -195,4 +218,9 @@ export function metaTools(
 }
 
 /** Used by tests and the token-budget check. */
-export const META_TOOL_NAMES = ['find_tools', 'describe_tool', 'call_tool']
+export const META_TOOL_NAMES = [
+  'find_tools',
+  'describe_tool',
+  'explain_abort',
+  'call_tool',
+]

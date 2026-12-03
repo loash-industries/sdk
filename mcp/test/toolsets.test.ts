@@ -263,7 +263,7 @@ describe('token budgets', () => {
     hauling: 4_000,
     'hauling:write': 8_500,
     map: 4_800,
-    keyspace: 1_100,
+    keyspace: 1_250,
     orgs: 6_700,
     'orgs:write': 16_000,
     'orgs:treasury': 23_500,
