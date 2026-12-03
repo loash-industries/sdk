@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regenerates src/moveAbortCatalog.generated.ts from the Move contract sources.
+// Regenerates packages/core/src/moveAbortCatalog.generated.ts from the Move contract sources.
 //
 //   node scripts/generate-error-codes.mjs [--contracts <path>] [--armature <path>]
 //     [--armature-vault <path>] [--armature-trading <path>] [--check]
@@ -26,7 +26,7 @@ import { buildCatalog } from './parse-move-errors.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SDK_ROOT = join(HERE, '..')
-const OUT = join(SDK_ROOT, 'src', 'moveAbortCatalog.generated.ts')
+const OUT = join(SDK_ROOT, 'packages', 'core', 'src', 'moveAbortCatalog.generated.ts')
 
 function arg(flag) {
   const i = process.argv.indexOf(flag)
@@ -50,7 +50,9 @@ const REPOS = [
     label: 'armature-vault',
     flag: '--armature-vault',
     env: 'ARMATURE_VAULT_CONTRACTS',
-    dirs: ['packages/armature_vault/sources'],
+    // armature-vault moved the package under packages/composites/; the flat
+    // path is the older layout. The first that exists is used.
+    dirs: [['packages/composites/armature_vault/sources', 'packages/armature_vault/sources']],
   },
   {
     label: 'armature-trading',
@@ -62,7 +64,11 @@ const REPOS = [
 
 const sourceRoots = REPOS.flatMap(repo => {
   const repoRoot = resolve(arg(repo.flag) ?? process.env[repo.env] ?? join(SDK_ROOT, '..', repo.label))
-  return repo.dirs.map(d => ({ dir: join(repoRoot, d), repoRoot, label: repo.label, flag: repo.flag, env: repo.env }))
+  return repo.dirs.map(d => {
+    const candidates = (Array.isArray(d) ? d : [d]).map(c => join(repoRoot, c))
+    const dir = candidates.find(c => existsSync(c)) ?? candidates[0]
+    return { dir, repoRoot, label: repo.label, flag: repo.flag, env: repo.env }
+  })
 })
 
 for (const root of sourceRoots) {

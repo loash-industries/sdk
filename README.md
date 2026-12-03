@@ -15,7 +15,7 @@ holds your key.
 |---|---|---|
 | **Item markets** ([Trinary Exchange](https://trinary.exchange/)) | Read order books at trade hubs. Place limit and market orders with automatic funding, follow fills, read fee tiers and claim settled proceeds | `client.market` · `client.orders` · `client.account` · `client.balances` |
 | **Coin markets** | Trade currency pairs, usually against CRED: limit, market and swap | `client.coins` |
-| **Organizations** ([Armature](./DESIGN-ARMATURE.md)) | Run an organization and its units: members, boards, proposals and votes, treasury, trading as the organization, its own currency, emergency freeze | `client.orgs` · `client.org(id)` |
+| **Organizations** ([Armature](./packages/armature/DESIGN-ARMATURE.md)) | Run an organization and its units: members, boards, proposals and votes, treasury, trading as the organization, its own currency, emergency freeze | `client.orgs` · `client.org(id)` |
 | **Shared storage** | Keep an organization's vault at a storage unit, and grant or revoke access to it | `org.vault` |
 | **Hauling** | Post, accept and deliver escrowed cargo jobs between hubs. Includes the job board, a to-do list and reputation | `client.hauling` |
 | **Map, players and world** | Solar systems, routes, characters and tribes, the item catalogue and crafting recipes | `client.spatial` · `client.routing` · `client.characters` · `client.world` |
@@ -23,7 +23,7 @@ holds your key.
 
 Two companion packages cover the rest of the stack:
 
-- **[`@trinaryex/mcp`](./mcp/README.md)** offers this SDK as
+- **[`@trinaryex/mcp`](./packages/mcp/README.md)** offers this SDK as
   [MCP](https://modelcontextprotocol.io) tools for AI agents. It returns reads
   and *unsigned* transactions. It never signs, never submits and stores no
   credentials, so one hosted server can serve many agents.
@@ -387,14 +387,14 @@ MCP server names itself `@trinaryex/mcp/<version>`.
 | `market` | `discover` · `hub` · `itemsAtHub` · `searchItems` · `resolvePool` · `orderbook` · `poolMetadata` · `createPool` · `claimOperatorShare` |
 | `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` · `hubTopItems`¹ · `pools`¹ · `poolFee`¹ |
 | `market` (locations) | `hubLocations` · `itemLocations` · `nearbyHubs` · `nearbyHubsBySystem` · `hubsEnriched` · `assemblyOwners` · `assembliesEnriched` · `solarSystemNames` |
-| `orders` | `fees` · `limit` · `market` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `openOrders` · `fills` · `trades` · `get` (any order, any state) · `fill` (by event digest) |
+| `orders` | `fees` · `limit` · `market` · `cancel` · `cancelMany` · `cancelAll` · `cleanExpired` · `modify` · `openOrders` · `fills` · `trades` · `get` (any order, any state) · `fill` (by event digest) |
 | `spatial` | `system` · `systems` · `nearbySystems` · `systemsNearCoordinates` · `autocompleteSystems` · `stats` |
 | `routing` | `route` · `compare` · `stats` |
 | `characters` | `get` · `byAddress` · `byName` · `batch` · `tribe` · `players`¹ |
 | `world` | `items` · `item` · `recipes` · `recipesFor` · `itemVariants`¹ |
 | `explore` | `leaderboard`¹ · `hubLeaderboard`¹ · `search` (characters + organizations) |
 | `hauling` | reads: `agreements` (job board) · `agreement` · `config` · `stats` · `orgAgreements` · `playerAgreements` · `actions` (to-do list) · `claimable` · `reputation`; writes: `post` · `accept` · `deliver` · `cancel` · `default` · `forfeit` · `collect` · `deleteCap` — see below |
-| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `claimSettled` · `createPool`; indexed: `markets`¹ · `marketOrders`¹ · `recentTrades`¹ · `poolMetadata`¹ · `order`¹ · `fills`¹ · `trades`¹ — see below |
+| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `cleanExpired` · `modify` · `claimSettled` · `createPool`; indexed: `markets`¹ · `marketOrders`¹ · `recentTrades`¹ · `poolMetadata`¹ · `order`¹ · `fills`¹ · `trades`¹ — see below |
 | `orgs` | `get` · `batch` · `directory` · `forPlayer` · `search` · `proposals` · `seats` · `tradingAccount` · `accessibleKeyspaces` · `vaultsAtHub` |
 | `org(id)` handle | `.governance` · `.members` · `.metadata` · `.types` · `.treasury` · `.orders` · `.vault` — see below |
 | helpers | `aggregateLevels` · `midPrice` · `spread` · `depth` · `vwap` · `estimateMarketBuyCost` · `estimateMarketSellProceeds` · `computeBidQuoteDeposit` · `computeAskProceeds` · `computeQuoteFee` · `iterateDiscovery/Fills/Trades/OpenOrders/RecentTrades/HubLocations/ItemLocations/OrgDirectory/Agreements/PlayerAgreements/ClaimableAgreements/Leaderboard/HubLeaderboard/Players/Pools/CoinMarkets/CoinMarketOrders/CoinRecentTrades/CoinFills/CoinTrades` · `untilIndexed` · `client.checkpointOf` / `transactionCheckpoint` · `explainMoveAbort` / `explainMoveAbortDetailed` · `toBase` / `fromBase` |
@@ -556,7 +556,7 @@ await client.coins.claimSettled({ pools: [pool], withdrawCoinTypes: ['0x…::wbt
 - `coins.swap` needs no trading account and is charged the entry-rung rate;
   `coins.quote` without `tradingAccountId` is its exact dry-run.
 
-Design notes and Move references: [DESIGN-COINS.md](./DESIGN-COINS.md).
+Design notes and Move references: [DESIGN-COINS.md](./packages/markets/DESIGN-COINS.md).
 
 ## Organizations & governance (Armature)
 
@@ -725,12 +725,32 @@ works on open orders, trades, `account.sweepable`, `market.hub`, item search,
 the `orgs` reads, `indexer.orderbook` and every `hauling` read; for anything
 else, `untilIndexed()` polls.
 
+## Repository layout
+
+This repository is a set of npm workspaces, released together at one version.
+`@trinaryex/sdk` is the package to install: it re-exports everything below, and
+its exports are the same as before the split. The others exist so the code has
+clear boundaries, and each can be installed on its own.
+
+| Package | Directory | Covers |
+|---|---|---|
+| [`@trinaryex/core`](./packages/core/README.md) | `packages/core` | HTTP transport and gateways, errors and Move abort decoding, configuration and package ids, money math, executor normalization, paging and waiting, and the indexer read client (`IndexerClient`) with every response schema, including map, player and `explore` reads |
+| [`@trinaryex/markets`](./packages/markets/README.md) | `packages/markets` | Item order books and coin pools on chain: transaction builders, fullnode reads, and sourcing items from a hangar |
+| [`@trinaryex/hauling`](./packages/hauling/README.md) | `packages/hauling` | Courier agreements: the hauling API and its transactions |
+| [`@trinaryex/armature`](./packages/armature/README.md) | `packages/armature` | Organizations: the org handle, governance, treasury, shared storage, trading and agent seats |
+| `@trinaryex/sdk` | `packages/sdk` | `TriexClient`, `ReadOnlyClient` and the coins API, composed from the packages above. Its README is this file |
+| [`@trinaryex/mcp`](./packages/mcp/README.md) | `packages/mcp` | The MCP server, built against the workspace SDK |
+
+Each package depends only on the ones above it in the table, so there are no
+cycles. Tests live next to the package they test (`packages/<name>/test`).
+Tests that drive a whole client live in `packages/sdk/test`.
+
 ## Develop
 
 ```bash
-npm install
+npm install                          # links every workspace package
 npm run tscheck && npm test          # unit tests, including the gateway gate
-npm run build
+npm run build                        # every package, in dependency order
 
 # Contract checks (no API key needed — /swagger.json is public):
 npm run check:gateway                # requests vs the vendored contract
@@ -748,7 +768,8 @@ node --env-file=.env scripts/integration.mjs  # write paths on testnet (uses gas
 Every request this SDK issues is checked against the gateway's **published
 OpenAPI document**, not against a hand-maintained list.
 `scripts/gateway-surface.mjs` reads the contract on one side and parses
-`src/queries.ts` with the TypeScript compiler on the other, then compares them.
+`packages/core/src/queries.ts` (and the Armature and hauling query modules
+next to it) with the TypeScript compiler on the other, then compares them.
 Because call sites are read statically, the check needs no API key, no network
 and no live account — it runs inside the unit-test budget.
 
@@ -766,7 +787,7 @@ parameters the endpoint does not declare, required parameters the SDK never
 sends, and call sites too dynamic to read statically — that last one counts as
 a gap in coverage rather than a pass.
 
-`test/gateway.test.ts` runs it against a vendored copy of the contract, so PR
+`packages/core/test/gateway.test.ts` runs it against a vendored copy of the contract, so PR
 CI stays hermetic and deterministic, and drives the comparison with doctored
 inputs to prove the gate fails when it should. A vendored copy cannot see the
 gateway moving underneath us, so a scheduled job runs against the live document
@@ -776,14 +797,14 @@ directions:
 - **Requests** (`check:gateway -- --live --strict`): the gate above, plus a
   failure when the vendored copy is structurally stale (prose-only edits to
   descriptions and examples don't count).
-- **Responses** (`check:schemas -- --live`): `test/schema-conformance.test.ts`
+- **Responses** (`check:schemas -- --live`): `packages/core/test/schema-conformance.test.ts`
   against the live document. It synthesises payloads from every wrapped
   operation's response schema, so a field going nullable upstream fails here
   the day it is published, before it fails a caller's read.
 
 ### Regenerating the abort catalog
 
-`src/moveAbortCatalog.generated.ts` is generated from the Move sources of all four
+`packages/core/src/moveAbortCatalog.generated.ts` is generated from the Move sources of all four
 contract repositories: [trinary-exchange](https://github.com/loash-industries/trinary-exchange)
 (triex + CRED) and the three Armature repos (`armature`, `armature-vault`,
 `armature-trading`), so organization aborts are explained as well as trading ones.
@@ -804,7 +825,7 @@ catalog.
 
 `check:error-codes` needs the contract checkouts, so it is a local/release step
 rather than a CI one. Drift is caught in CI a different way: the curated messages in
-`src/moveAbort.ts` are keyed by `MoveAbortName`, a union generated from the
+`packages/core/src/moveAbort.ts` are keyed by `MoveAbortName`, a union generated from the
 contracts, so a renamed or deleted constant fails `npm run tscheck`.
 
 ## Links
@@ -820,12 +841,12 @@ contracts, so a renamed or deleted constant fails `npm run tscheck`.
 - [Voidwire](https://voidwire.xyz) — the metered EVE Frontier data API the
   SDK reads through by default; create keys and buy credits there
 - [`@trinaryex/sdk` on npm](https://www.npmjs.com/package/@trinaryex/sdk)
-- [`@trinaryex/mcp`](./mcp/README.md) — the same surface as MCP tools for AI agents
+- [`@trinaryex/mcp`](./packages/mcp/README.md) — the same surface as MCP tools for AI agents
 - [`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace) —
   encrypted data shared through on-chain access lists
 - Design notes: [DESIGN.md](./DESIGN.md) (architecture, scope, verification
-  history) · [DESIGN-ARMATURE.md](./DESIGN-ARMATURE.md) (organizations) ·
-  [DESIGN-COINS.md](./DESIGN-COINS.md) (coin markets)
+  history) · [DESIGN-ARMATURE.md](./packages/armature/DESIGN-ARMATURE.md) (organizations) ·
+  [DESIGN-COINS.md](./packages/markets/DESIGN-COINS.md) (coin markets)
 
 ## License
 

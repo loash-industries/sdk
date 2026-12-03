@@ -4,7 +4,7 @@
  *
  *   node --env-file=.env examples/market-snapshot.mjs
  *
- * (In your own project, import from '@trinaryex/sdk' instead of ../dist.)
+ * (In your own project, import from '@trinaryex/sdk' instead of ../packages/sdk/dist.)
  */
 import {
   ReadOnlyClient,
@@ -13,7 +13,7 @@ import {
   spread,
   depth,
   fromBase,
-} from '../dist/index.js'
+} from '../packages/sdk/dist/index.js'
 
 const apiKey = process.env.VOIDWIRE_API_KEY
 // A Voidwire key (sk_vw_…). For a Trinary Exchange key, add gateway: 'triex'.

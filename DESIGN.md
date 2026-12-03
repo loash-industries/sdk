@@ -13,7 +13,7 @@ first module, with room to grow into a higher-level, full-featured client.
 **Target (MVP):** **testnet only**, the **`stillness`** tenant; **only the most-recent (v1)
 [CLOB contracts](https://github.com/loash-industries/trinary-exchange)** are supported.
 Item↔currency (CRED) markets via `multicoin_pool` ("pools"); coin (currency-pair) pools
-were added for cycle 7 as the `coins` group — see [DESIGN-COINS.md](./DESIGN-COINS.md).
+were added for cycle 7 as the `coins` group — see [DESIGN-COINS.md](./packages/markets/DESIGN-COINS.md).
 **Models after:** [`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace)
 (client + `executor` pattern, `queries`/`transactions` split, zod validation, vite build,
 semantic-release).
@@ -200,6 +200,11 @@ bots don't need SUI for gas. Post-MVP; the executor signature leaves room (§11,
 ---
 
 ## 4. Package layout (mirrors keyspace)
+
+> The tree below is the original single-package layout. The repository is now
+> split into npm workspaces under `packages/` (see "Repository layout" in the
+> README); the modules kept their names and moved into the package that owns
+> them.
 
 ```
 sdk/

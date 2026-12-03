@@ -16,7 +16,7 @@ import {
   TriexClient,
   estimateMarketBuyCost,
   fromBase,
-} from '../dist/index.js'
+} from '../packages/sdk/dist/index.js'
 
 const MAX_SPEND = 50_000_000_000n // ≤ 50k CRED (6 decimals) on the real-fill step
 

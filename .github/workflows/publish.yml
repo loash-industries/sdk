@@ -11,19 +11,34 @@ on:
   push:
     branches:
       - main
+  # Step two of a release: once every staged package is approved, move the
+  # public dist-tag to the new version on all of them (job `promote` below).
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: "Version to promote to latest (or its prerelease tag), e.g. 7.0.0. Every package must already be published at it."
+        required: true
+        type: string
 
 jobs:
   validate-code:
-    if: github.actor != 'github-actions[bot]'
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
     uses: loash-industries/public-workflows/.github/workflows/js-validate-code.yml@07910f832a96bfc3557dba155356bd902eee47b6 # v0.3.1
     with:
       node_version: "22"
       npm_client: npm
       typecheck_command: run tscheck
 
+  # Cuts the release: semantic-release reads the commits, tags vX.Y.Z and writes
+  # the GitHub Release. It publishes nothing. The repository is npm workspaces
+  # (packages/*) released at ONE version, and the reusable workflow stages a
+  # single package — the one in its working directory, which here is the
+  # private workspace root. So staged publishing is off for this call and
+  # `publish-packages` below stages every package from the tag instead.
   release:
+    if: github.event_name == 'push'
     uses: loash-industries/public-workflows/.github/workflows/js-semantic-release.yml@07910f832a96bfc3557dba155356bd902eee47b6 # v0.3.1
-    permissions:  # tag + GitHub Release + npm, with the job's own token (DEVOPS-22)
+    permissions:  # tag + GitHub Release, with the job's own token (DEVOPS-22)
       contents: write
       issues: write
       pull-requests: write
@@ -33,41 +48,56 @@ jobs:
       node_version: "22"
       environment: prd
       npm_client: npm
-      # No NPM_TOKEN: npm publishes via trusted publishing (OIDC). The trusted
-      # publisher on npmjs.com names this file (publish.yml) and environment
-      # prd, and `id-token: write` above is what lets the release job request it.
+      # No NPM_TOKEN. The root package is private and .releaserc sets
+      # npmPublish: false, so semantic-release never authenticates to npm;
+      # trusted publishing only satisfies the workflow's token check.
       npm_trusted_publishing: true
-      # Each release is staged on npm and goes live only once a maintainer
-      # runs `npm stage approve <id>` (2FA). The trusted publisher grants
-      # "npm stage publish" only, and .releaserc sets npmPublish: false.
-      npm_staged_publishing: true
+      npm_staged_publishing: false
+      # `npm run build` at the root builds every workspace into packages/*/dist.
+      build_output_path: packages
 
-  # ── MCP server ─────────────────────────────────────────────────────────────
-  # Published as a separate npm package and container image, but never as part
-  # of the SDK tarball. Its version MIRRORS the SDK's exactly, so
-  # @trinaryex/mcp@X.Y.Z always names the @trinaryex/sdk@X.Y.Z it wraps.
-  #
-  # Like the SDK, it is staged on npm through trusted publishing and goes live
-  # only after a maintainer approves it with 2FA. A release therefore takes two
-  # approvals, in order: the SDK first (this job waits for it, since the MCP
-  # pins that exact version), then the MCP.
-
-  # Checked against the SDK at this commit — the one `release` is about to
-  # publish — rather than the npm version it replaces (see mcp-validate.yml).
+  # Checked against the SDK at this commit — the one being released — rather
+  # than a published version (see mcp-validate.yml).
   validate-mcp:
-    if: github.actor != 'github-actions[bot]'
+    if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
     uses: ./.github/workflows/mcp-validate.yml
     with:
       node_version: "22"
 
-  publish-mcp:
+  # ── npm ────────────────────────────────────────────────────────────────────
+  # Every workspace package, at the version `release` tagged, staged on npm
+  # through trusted publishing, ALL AT ONE VERSION. A release takes two steps,
+  # so the set becomes public as a whole even though npm publishes each
+  # package on its own:
+  #
+  #   1. Approve. Every package is staged under the holding dist-tag `pending`.
+  #      A maintainer approves them together as ONE batch on npmjs.com (Staged
+  #      Packages → Add to batch on each → Approve (N), one 2FA challenge).
+  #      Approved versions are on the registry, but `latest` has not moved, so
+  #      `npm install @trinaryex/sdk` still gets the previous release.
+  #   2. Promote. Run this workflow by hand with `promote: <version>`. Job
+  #      `promote` checks that every package is published at that version and
+  #      changes nothing if one is missing. Then it moves `latest` (or the
+  #      prerelease tag) on all of them, dependencies first.
+  #
+  # npm batches are not atomic: a failed approval leaves the others published.
+  # The holding tag means nobody installing by default sees the gap; retry the
+  # failed one, then promote.
+  #
+  # Each package name needs a trusted publisher on npmjs.com naming this file
+  # (publish.yml) and environment prd, with "npm stage publish" AND "Allow npm
+  # dist-tag" (for step 2). The default tag on a package's very FIRST version is
+  # set by the registry whatever --tag says, so the first release of a new
+  # package is not held back; later releases are.
+  publish-packages:
     needs: [release, validate-mcp]
     runs-on: ubuntu-latest
     environment: prd
     permissions:
       contents: read
-      packages: write
       id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout the released commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -85,143 +115,250 @@ jobs:
 
       # Releases are tag-only since DEVOPS-22: package.json on main keeps its old
       # version, and the released version is the vX.Y.Z tag that `release` put on
-      # this commit. No tag on this commit means no SDK release, so nothing to mirror.
-      - name: Resolve the SDK version to mirror
+      # this commit. No tag on this commit means no release.
+      - name: Resolve the release version
         id: version
         run: |
           TAG=$(git tag --points-at "$GITHUB_SHA" --list 'v*' | sort -V | tail -n 1)
           if [ -z "$TAG" ]; then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "No release tag on $GITHUB_SHA, so no SDK release to mirror."
+            echo "No release tag on $GITHUB_SHA, so nothing to publish."
             exit 0
           fi
-          VERSION=${TAG#v}
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if npm view "@trinaryex/mcp@$VERSION" version >/dev/null 2>&1; then
-            echo "already_published=true" >> "$GITHUB_OUTPUT"
-            echo "@trinaryex/mcp@$VERSION is already published — nothing to do."
-          else
-            echo "already_published=false" >> "$GITHUB_OUTPUT"
-            echo "Publishing @trinaryex/mcp@$VERSION to mirror the SDK."
-          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      # `release` has only staged the SDK. It reaches the registry once a
-      # maintainer approves it (see that job's summary for the command), and the
-      # pin below needs it there.
-      - name: Wait for the SDK release to be approved
-        if: steps.version.outputs.already_published == 'false'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          echo "::notice::Waiting up to 30 minutes for @trinaryex/sdk@$VERSION. Approve its staged release (npm stage approve, see the release job summary)."
-          for i in $(seq 1 60); do
-            if npm view "@trinaryex/sdk@$VERSION" version >/dev/null 2>&1; then
-              echo "@trinaryex/sdk@$VERSION is available."
-              exit 0
-            fi
-            echo "Waiting for @trinaryex/sdk@$VERSION ($i/60)…"
-            sleep 30
-          done
-          echo "::error::@trinaryex/sdk@$VERSION is still not on the registry after 30 minutes. Approve its staged release, then re-run this job."
-          exit 1
+      # Install BEFORE the versions change: the lockfile records the committed
+      # ones, and the workspace links do not care what the versions say.
+      - name: Install
+        if: steps.version.outputs.version != ''
+        run: npm ci --no-audit --no-fund
 
-      - name: Pin the MCP version and its SDK dependency
-        if: steps.version.outputs.already_published == 'false'
-        working-directory: mcp
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+      - name: Set every package to the release version
+        if: steps.version.outputs.version != ''
         run: |
-          node -e "
-            const fs = require('fs');
-            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = process.env.VERSION;
-            pkg.dependencies['@trinaryex/sdk'] = process.env.VERSION;
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
-          npm install --no-audit --no-fund --package-lock-only
+          node scripts/set-version.mjs "${{ steps.version.outputs.version }}"
+          # Same version everywhere, exact sibling pins, and no package left
+          # out of the workspaces (so none can miss the release).
+          node scripts/check-lockstep.mjs "${{ steps.version.outputs.version }}"
 
       - name: Build
-        if: steps.version.outputs.already_published == 'false'
-        working-directory: mcp
-        run: |
-          npm install --no-audit --no-fund
-          npm run build
+        if: steps.version.outputs.version != ''
+        run: npm run build
 
-      # Trusted publishing (OIDC), staged for 2FA approval like the SDK. The
-      # trusted publisher for @trinaryex/mcp on npmjs.com names this file
-      # (publish.yml) and environment prd, and grants "npm stage publish" only.
-      # Trusted publishing adds the provenance attestation itself.
-      - name: Stage the release on npm
-        if: steps.version.outputs.already_published == 'false'
-        working-directory: mcp
+      # Trusted publishing (OIDC) adds the provenance attestation itself.
+      - name: Stage the packages on npm
+        if: steps.version.outputs.version != ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # npm needs the dist-tag spelled out for a prerelease (beta in 1.0.0-beta.2).
+          set -euo pipefail
+          # Held back from latest (and from a prerelease's tag) until `promote`.
+          tag=pending
+          # Node 22's npm predates `npm stage`.
+          npm install -g npm@^11.21.1
+
+          # The release set, in dependency order: exactly the checked workspaces.
+          # A plain assignment, so a failed check stops the job: inside
+          # `< <(...)` its exit status would be lost and the list just empty.
+          list=$(node scripts/check-lockstep.mjs "$VERSION")
+          dirs=()
+          while IFS= read -r dir; do [ -n "$dir" ] && dirs+=("$dir"); done <<< "$list"
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::error::No packages to release at $VERSION."; exit 1
+          fi
+
+          # Pack every package before staging any, so a packaging error stops
+          # the release before anything reaches npm.
+          for dir in "${dirs[@]}"; do
+            (cd "packages/$dir" && npm pack --dry-run --json >/dev/null)
+          done
+
+          summary() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          staged=()
+          on_fail() {
+            summary "### ⚠️ Staging stopped partway at $VERSION"
+            summary ""
+            summary "**Do not approve.** Approving part of the set publishes packages pinned to siblings nobody can install. On npmjs.com → Staged Packages, reject these, fix the failure, and re-run this workflow:"
+            summary ""
+            for line in "${staged[@]}"; do summary "- $line"; done
+          }
+          trap on_fail ERR
+
+          for dir in "${dirs[@]}"; do
+            name=$(jq -r .name "packages/$dir/package.json")
+            if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+              # A re-run after a partial approval: this one is already live.
+              staged+=("$name@$VERSION (already published)")
+              continue
+            fi
+            # prepack copies LICENSE (and the umbrella's README) into the package.
+            (cd "packages/$dir" && npm stage publish --access public --tag "$tag") | tee "$RUNNER_TEMP/stage-$dir.out"
+            # npm prints "+ <name>@<version> (staged with id <id>)".
+            id=$(sed -n 's/.*(staged with id \([^)]*\)).*/\1/p' "$RUNNER_TEMP/stage-$dir.out" | tail -n 1)
+            staged+=("$name@$VERSION${id:+ (stage id $id)}")
+          done
+          trap - ERR
+
+          summary "### Staged on npm at $VERSION: approve all ${#dirs[@]} together, then promote"
+          summary ""
+          summary "**1. Approve as one batch.** npmjs.com → account settings → **Staged Packages** → **Add to batch** on each of these → **Approve (N)** → one 2FA challenge. Keep the page open until every version shows Succeeded."
+          summary ""
+          for line in "${staged[@]}"; do summary "- $line"; done
+          summary ""
+          summary "If a version fails inside the batch, approve it on its own (npm does not roll back the others). Until step 2, \`latest\` stays on the previous release, so nobody installing by default sees a partial set."
+          summary ""
+          summary "**2. Promote.** Actions → **Publish** → **Run workflow**, with \`promote\` = \`$VERSION\`. It refuses unless all ${#dirs[@]} are published, then moves the tag on every package."
+          echo "::notice::Staged ${#dirs[@]} packages at $VERSION under 'pending'. Approve them as one batch on npmjs.com, then run this workflow with promote=$VERSION."
+
+  # ── Promote ────────────────────────────────────────────────────────────────
+  # Step two of a release (see publish-packages). Run by hand once the batch is
+  # approved. All or nothing up to the first tag move: it changes no tag unless
+  # every package is published at the version. Sibling pins are exact, so a run
+  # that stops partway still leaves every tag on an installable set, and
+  # re-running finishes it (`npm dist-tag add` is a no-op when already set).
+  promote:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: prd
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: v${{ inputs.promote }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Move the dist-tag on every package
+        env:
+          VERSION: ${{ inputs.promote }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::promote must be a version like 7.0.0, got '$VERSION'"; exit 1
+          fi
+          # A stable release moves latest; a prerelease (7.0.0-beta.2) moves its own tag (beta).
           tag=latest
           case "$VERSION" in
             *-*) tag=${VERSION#*-}; tag=${tag%%.*} ;;
           esac
-          # Node 22's npm predates `npm stage`.
+          # npm 11.21+ moves dist-tags with trusted publishing (OIDC).
           npm install -g npm@^11.21.1
-          npm stage publish --access public --tag "$tag" > "$RUNNER_TEMP/stage.out"
-          cat "$RUNNER_TEMP/stage.out"
 
-          # npm prints "+ <name>@<version> (staged with id <id>)". If that
-          # changes, the summary falls back to `npm stage list`.
-          id=$(sed -n 's/.*(staged with id \([^)]*\)).*/\1/p' "$RUNNER_TEMP/stage.out" | tail -n 1)
-          if [ -n "$id" ]; then
-            approve="npm stage approve $id"
-          else
-            approve="npm stage list @trinaryex/mcp   # then: npm stage approve <id>"
+          # The release set at this tag: every workspace, in dependency order.
+          node scripts/set-version.mjs "$VERSION" >/dev/null
+          # A plain assignment, so a failed check stops the job: inside
+          # `< <(...)` its exit status would be lost and the list just empty.
+          list=$(node scripts/check-lockstep.mjs "$VERSION")
+          dirs=()
+          while IFS= read -r dir; do [ -n "$dir" ] && dirs+=("$dir"); done <<< "$list"
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "::error::No packages to release at $VERSION."; exit 1
           fi
-          echo "::notice::Staged @trinaryex/mcp@$VERSION on npm. Approve it with 2FA to make it installable: $approve"
-          fence='```'
-          {
-            echo "### @trinaryex/mcp@$VERSION is staged on npm"
-            echo
-            echo "It isn't installable until a maintainer approves it with 2FA, with npm 11.21 or later or on [npmjs.com](https://www.npmjs.com/package/@trinaryex/mcp):"
-            echo
-            echo "${fence}sh"
-            echo "$approve"
-            echo "$fence"
-          } >> "$GITHUB_STEP_SUMMARY"
+
+          summary() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          names=()
+          missing=()
+          for dir in "${dirs[@]}"; do
+            name=$(jq -r .name "packages/$dir/package.json")
+            names+=("$name")
+            npm view "$name@$VERSION" version >/dev/null 2>&1 || missing+=("$name@$VERSION")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            summary "### Not promoted: $VERSION is incomplete"
+            summary ""
+            summary "No tag was moved. Approve these on npmjs.com → Staged Packages, then run promote again:"
+            summary ""
+            for m in "${missing[@]}"; do summary "- $m"; done
+            echo "::error::${#missing[@]} package(s) not published at $VERSION; nothing promoted."
+            exit 1
+          fi
+
+          for name in "${names[@]}"; do
+            npm dist-tag add "$name@$VERSION" "$tag"
+          done
+          # Clear the holding tag, so `pending` never points at a live release.
+          for name in "${names[@]}"; do
+            npm dist-tag rm "$name" pending >/dev/null 2>&1 || true
+          done
+
+          summary "### Promoted $VERSION to \`$tag\`"
+          summary ""
+          for name in "${names[@]}"; do summary "- $name@$VERSION"; done
+          echo "::notice::Promoted ${#names[@]} packages to $tag at $VERSION."
+
+  # ── MCP container image ────────────────────────────────────────────────────
+  # Built from this commit's workspace (the SDK packages and the server), so it
+  # does not wait on npm approvals: it wraps exactly the code being released.
+  publish-mcp-image:
+    needs: [publish-packages]
+    if: needs.publish-packages.outputs.version != ''
+    runs-on: ubuntu-latest
+    environment: prd
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Checkout the released commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      # The image reads its version from packages/mcp/package.json at startup.
+      # The lockfile records each workspace's version, so it is brought along
+      # (no download: every changed entry is a local workspace) for the
+      # image's `npm ci` to accept.
+      - name: Set every package to the release version
+        run: |
+          node scripts/set-version.mjs "${{ needs.publish-packages.outputs.version }}"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       # arm64 as well as amd64: this runs on mixed-architecture clusters and on
       # Apple silicon workstations. A single amd64 image means emulation there.
       - name: Set up QEMU
-        if: steps.version.outputs.already_published == 'false'
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
 
       - name: Set up Docker Buildx
-        if: steps.version.outputs.already_published == 'false'
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GHCR
-        if: steps.version.outputs.already_published == 'false'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The context is the repository root: the image builds the SDK packages
+      # it wraps from this checkout (see packages/mcp/Dockerfile).
       - name: Build and push the container image
-        if: steps.version.outputs.already_published == 'false'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: mcp
+          context: .
+          file: packages/mcp/Dockerfile
           push: true
           platforms: linux/amd64,linux/arm64
           build-args: |
-            VERSION=${{ steps.version.outputs.version }}
+            VERSION=${{ needs.publish-packages.outputs.version }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/triex-mcp:${{ steps.version.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/triex-mcp:${{ needs.publish-packages.outputs.version }}
             ghcr.io/${{ github.repository_owner }}/triex-mcp:latest
           labels: |
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.version=${{ needs.publish-packages.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          # The npm package publishes with provenance; the image should not be
+          # The npm packages publish with provenance; the image should not be
           # the weaker link in the same release.
           provenance: mode=max
           sbom: true

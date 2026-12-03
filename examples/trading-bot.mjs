@@ -5,7 +5,7 @@
  *
  *   node --env-file=.env examples/trading-bot.mjs <hubId> <assetId> <price> <qty>
  *
- * (In your own project, import from '@trinaryex/sdk' instead of ../dist.)
+ * (In your own project, import from '@trinaryex/sdk' instead of ../packages/sdk/dist.)
  */
 import { SuiGrpcClient } from '@mysten/sui/grpc'
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
@@ -14,7 +14,7 @@ import {
   TriexClientError,
   TriexError,
   fromBase,
-} from '../dist/index.js'
+} from '../packages/sdk/dist/index.js'
 
 const [hubId, assetId, priceArg, qtyArg] = process.argv.slice(2)
 if (!hubId || !assetId || !priceArg || !qtyArg) {
