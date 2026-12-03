@@ -1,6 +1,6 @@
 # @trinaryex/mcp
 
-A **keyless, multi-tenant MCP server** for [Trinary Exchange](https://trinary.exchange) — market reads and unsigned transaction preparation for EVE Frontier trading agents.
+A **keyless, multi-tenant MCP server** for the Trinary Exchange stack on EVE Frontier. It gives AI agents reads and *unsigned* transactions for item and coin markets, organizations (Armature) and their shared storage, hauling, and map and player data.
 
 Documentation: [docs.trinary.exchange](https://docs.trinary.exchange) (the TriEx trading API and TypeScript SDK). For read-only EVE Frontier data at scale, see [Voidwire](https://voidwire.xyz).
 
@@ -49,7 +49,7 @@ All configuration is **non-secret** — note the absence of any key, address, or
 
 | Route | Purpose |
 |---|---|
-| `POST /mcp` | MCP Streamable HTTP (stateless). Requires `x-api-key`. Optional `?tenant=`, see below |
+| `POST /mcp` | MCP Streamable HTTP (stateless). Requires `x-api-key`. Optional `?tenant=` and `?toolsets=`, see below |
 | `GET /healthz` | Liveness |
 | `GET /readyz` | Readiness, mode and network |
 
@@ -59,15 +59,83 @@ All configuration is **non-secret** — note the absence of any key, address, or
 
 Add `?tenant=` to read one EVE Frontier world, e.g. `POST /mcp?tenant=liminality`. It goes on every indexer read that call makes. Without it, reads come from `stillness`. A value that isn't one world name is a 400, and a tool call whose `tenant` input names a different world is refused. Coin markets, organizations, keyspaces and the item catalogue are the same on every world. Fullnode reads and prepared transactions take object ids and are not checked against it.
 
+### Choosing toolsets
+
+The server offers about 230 tools, and an agent pays for every tool's schema in `tools/list` before its first call: roughly 93k tokens for all of them. So a request names the slices it needs with `?toolsets=`, a comma list:
+
+```
+POST /mcp?toolsets=markets:write,hauling
+POST /mcp?tenant=liminality&toolsets=orgs:write,orgs:treasury
+```
+
+Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the valid ones.
+
+| Toolset | What's in it | ≈ tokens |
+|---|---|---|
+| `starter` (default) | A dozen common reads: discovery, item search, order book, display prices, fees, open orders, your account and balances, who is behind an address, system names, a route | 4k |
+| `markets` | Item markets: discovery, hubs and locations, order books, prices, the tape, your trading account, orders and fills | 8k |
+| `markets:write` | Item market transactions: account setup and caps, deposits and withdrawals, orders, cancels, claims | 16k |
+| `coins` / `coins:write` | Coin (currency-pair) markets / their transactions | 5k / 12k |
+| `hauling` / `hauling:write` | Hauling jobs / post, accept, deliver and the rest of the lifecycle | 4k / 8k |
+| `map` | Solar systems, routes, characters and tribes, the item catalogue and recipes | 5k |
+| `explore` | Leaderboards of players and hubs by 30-day volume, and one search over characters and organizations | 1.5k |
+| `keyspace` | Which keyspaces you can read, and their ACLs | 1k |
+| `orgs` | Organization reads: identity, seats, governance configs, proposals, treasury and vault balances | 6k |
+| `orgs:write` | Running an organization: create, members and board, metadata, vote, execute, encrypted entries | 15k |
+| `orgs:treasury` | Organization money: treasury payments, trading as the organization, its own currency | 21k |
+| `orgs:storage` | Organization shared storage: vault init, deposit, withdraw, grant, revoke, rekey | 10k |
+| `orgs:admin` | Organization setup: proposal types and bypasses, sub-units and lifecycle, freeze, upgrades | 21k |
+| `orgs:agents` | Agent seats: give an agent a budget and keep a kill switch (create, arm, fund, pause, resume, reclaim) | 10k |
+| `all` | Everything | 93k |
+
+A write toolset includes its domain's reads (`hauling:write` brings `hauling`), and the token figures include them. On a server run with `TRIEX_MCP_MODE=read`, write toolsets list their reads only. Toolsets only filter: a tool has the same name in all of them.
+
+**Reaching tools you didn't load.** Four tools are listed with every toolset:
+
+- `find_tools`: search every tool by free text, toolset or kind. Each result says whether it is loaded here.
+- `describe_tool`: one tool's full description and JSON input schema.
+- `call_tool`: run any tool by name. Arguments are validated exactly as in a direct call, and on a read-only server prepare tools stay unreachable.
+- `explain_abort`: turn a failed transaction's error text into the Move abort's module, constant, a readable explanation and its source line.
+
+So an agent on `starter` that finds it needs to deliver a haul can `find_tools("deliver haul")`, `describe_tool("prepare_hauling_deliver")` and `call_tool` it, or reconnect with `?toolsets=hauling:write`. The server is stateless, so there is no "enable this toolset" call: the URL is the selection, and every request carries it.
+
+**Upgrading from 6.x.** Before toolsets every request listed every tool. Add `?toolsets=all` to keep that, or better, name the toolsets your agent uses.
+
+**Shared conventions** (what `sender`, `seat` and `unitId` mean, the governance outcomes, how to check a prepared transaction before signing) are sent once in the server's `instructions` at initialize, so parameter descriptions can stay short.
+
+**Prepare tools' `outputSchema`** in `tools/list` gives the envelope's top-level fields with nested parts left open. Every prepare tool returns the same envelope, and repeating its full schema on each one cost about 28k tokens. The full shape is under [The prepare contract](#the-prepare-contract).
+
+### Prompts and resources
+
+**Prompts** are step-by-step plans for common jobs. Each names the tools to use, in order, with the traps along the way:
+
+| Prompt | Arguments | Plan |
+|---|---|---|
+| `trade-an-item` | `item`, `side`, `sender?` | Find the item and a hub, read the book and your fee rate, check balances, prepare the order, follow fills, claim proceeds |
+| `act-for-an-organization` | `orgId`, `sender`, `action?` | Find your seats, predict whether the action executes or becomes a proposal, and see a proposal through vote and execution |
+| `haul-cargo` | `role` (`lister` or `hauler`), `sender` | Post and collect a job, or find, accept and deliver one |
+| `delegate-trading-to-agent` | `owner`, `agent` | Create a shared trading account the agent trades with a trade cap and can't withdraw from; fund, stop and revoke it |
+| `set-up-agent-seat` | `orgId`, `sender`, `agent` | Create, arm and fund an Armature agent seat; pause, resume and reclaim it |
+
+**Resources** hold reference data that would be wasteful to repeat in every `tools/list`. None needs a key or the network.
+
+| URI | Contents |
+|---|---|
+| `triex://schemas/prepared-transaction` | The full JSON Schema of what every prepare tool returns |
+| `triex://toolsets` | Every toolset and what it covers |
+| `triex://reference/move-aborts` | Every abort code the Trinary Exchange and Armature contracts declare |
+
 ## Tools
 
 **Read** — `market_discover`, `market_search_items`, `market_hub`, `market_items_at_hub`, `market_orderbook`, `market_pool_metadata`, `account_resolve`, `account_balances_at_hub`, `account_currency_balances`, `account_sweepable`, `account_caps`, `orders_fees`, `orders_open`, `orders_fills`, `orders_trades`, `orders_get`, `orders_fill`. `orders_fees` and `account_caps` are head-current fullnode reads: the live fee ladder of an item pool (and, with an address, that account's tier), and the capabilities around a trading account. `orders_get` follows up any order on any pool — open, filled or cancelled, with its fills — and `orders_fill` reads one fill by `eventDigest` with both sides' accounts and fees. `account_balances_at_hub` returns item sections only for the selectors you pass (`tradingAccountId`, `address`, `inventoryKey`, `vaultIds`); name at least one.
 
 **Locations** — `market_hub_locations`, `market_item_locations`, `market_nearby_hubs`, `market_nearby_hubs_by_system`, `market_hubs_enriched`, `market_assembly_owners`, `market_assemblies_enriched`, `market_solar_system_names`, `account_owners`. These answer *where is it* and *who owns it*: start from `market_hub_locations` or `market_item_locations` when you hold no hub id, then `market_nearby_hubs` to widen the search. All are read tools.
 
-**Market feeds & prices** — `market_recent_trades`, `market_display_prices`, `market_display_price`, `market_hub_economics`, `market_top_pools_by_fees`, `market_stats`. Market-wide answers rather than one hub's book: the public tape, plain display prices, hub liquidity and platform aggregates. Two unit traps: the tape's `price`/`quantity`/`feeAmount` are **human-readable decimals**, unlike every other trade read; and display prices carry **no trading fee** — cost a real trade with `orders_fees` and `market_orderbook`.
+**Market feeds & prices** — `market_recent_trades`, `market_display_prices`, `market_display_price`, `market_hub_economics`, `market_top_pools_by_fees`, `market_stats`, `market_hub_top_items`, `market_pools`, `market_pool_fee`. Market-wide answers rather than one hub's book: the public tape, plain display prices, hub liquidity and platform aggregates. Two unit traps: the tape's `price`/`quantity`/`feeAmount` are **human-readable decimals**, unlike every other trade read; and display prices carry **no trading fee** — cost a real trade with `orders_fees` and `market_orderbook`.
 
-**Players, world & routing** — `characters_get`, `characters_by_address`, `characters_by_name`, `characters_batch`, `characters_tribe`, `world_items`, `world_item`, `world_recipes`, `world_recipes_for`, `routing_route`, `routing_compare`, `routing_stats`. Who is behind an address (`characters_batch` names up to 500 wallets in one call), the static item catalogue and crafting recipes (fetch once and cache), and routes between systems. Routing takes solar system **names only**, and since cycle 7 names are player-reported: a system nobody has named yet fails with `RouteNotFound` even though it exists, so a numeric id is refused at the schema. Find routable names with `spatial_autocomplete_systems`; key results on `solarSystemId`, since `solarSystemName` is null until reported.
+**Explore** — `explore_leaderboard`, `explore_hub_leaderboard`, `explore_search`. Who and where trades the most — players (or one organization's members) and public hubs ranked by 30-day CRED volume, from hourly snapshots — and one search over character names and organizations. The leaderboards, `market_hub_top_items`, `market_pools`, `market_pool_fee`, `characters_players`, `world_item_variants` and the indexed `coins_*` reads below are Voidwire-only: on `TRIEX_GATEWAY=triex` they fail with `TRIEX_NOT_ON_GATEWAY`.
+
+**Players, world & routing** — `characters_get`, `characters_by_address`, `characters_by_name`, `characters_batch`, `characters_tribe`, `characters_players`, `world_items`, `world_item`, `world_recipes`, `world_recipes_for`, `world_item_variants`, `routing_route`, `routing_compare`, `routing_stats`. Who is behind an address (`characters_batch` names up to 500 wallets in one call), the static item catalogue and crafting recipes (fetch once and cache), and routes between systems. Routing takes solar system **names only**, and since cycle 7 names are player-reported: a system nobody has named yet fails with `RouteNotFound` even though it exists, so a numeric id is refused at the schema. Find routable names with `spatial_autocomplete_systems`; key results on `solarSystemId`, since `solarSystemName` is null until reported.
 
 **Hauling agreements** — `hauling_agreements`, `hauling_agreement`, `hauling_config`, `hauling_stats`, `hauling_org_agreements`, `hauling_player_agreements`, `hauling_actions`, `hauling_claimable`, `hauling_reputation`. On-chain jobs to move cargo between hubs for an escrowed reward. The job board (filter by hubs, items, reward, parties and gating), one agreement in full, what an address can accept (with a claim plan per gate), its to-do list (each item names its Move call), reputations and protocol stats. Player-scoped tools take `address`. Amounts are raw base units as decimal strings, and every tool takes `minCheckpoint` for read-your-writes. The prepare tools — `prepare_hauling_post`, `prepare_hauling_accept`, `prepare_hauling_deliver`, `prepare_hauling_cancel`, `prepare_hauling_default`, `prepare_hauling_forfeit`, `prepare_hauling_collect`, `prepare_hauling_delete_cap` — build the job lifecycle for `sender`, sourcing coins and item receipts from the sender's wallet (and hangar).
 
@@ -75,18 +143,18 @@ These reads state their compute-unit cost in their descriptions — from 20 CU f
 
 **Spatial (star map)** — `spatial_system`, `spatial_systems`, `spatial_nearby_systems`, `spatial_systems_near_coordinates`, `spatial_autocomplete_systems`, `spatial_stats`. Where solar systems are and what is near what — no account, hub or signer needed. Coordinates are metres and distances light years, both as decimal strings: the values exceed 2^53.
 
-**Prepare** — `prepare_create_account`, `prepare_register_account`, `prepare_mint_account_cap`, `prepare_revoke_account_cap`, `prepare_deposit_currency`, `prepare_deposit_items`, `prepare_withdraw_currency`, `prepare_withdraw_items`, `prepare_claim_settled`, `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_order`, `prepare_cancel_many_orders`, `prepare_cancel_all_orders`, `prepare_modify_order`, `prepare_create_pool`, `prepare_claim_operator_share`.
+**Prepare** — `prepare_create_account`, `prepare_account_create_shared`, `prepare_register_account`, `prepare_mint_account_cap`, `prepare_revoke_account_cap`, `prepare_deposit_currency`, `prepare_deposit_items`, `prepare_withdraw_currency`, `prepare_withdraw_items`, `prepare_claim_settled`, `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_order`, `prepare_cancel_many_orders`, `prepare_cancel_all_orders`, `prepare_modify_order`, `prepare_create_pool`, `prepare_claim_operator_share`.
 
 **Coin markets** — currency-pair pools (`triex::pool::Pool<Base, Quote>`), the coin counterpart of the item markets above. A pool is named by `poolId`, or by `baseCoinType` (+ `quoteCoinType`, default CRED); start from `coins_list`, which turns a symbol into both.
 
-- *Read* — `coins_list`, `coins_orderbook`, `coins_trade_params`, `coins_quote`, `coins_estimate_market`, `coins_open_orders`, `coins_account`, `coins_balances`. Everything but `coins_list` is a fullnode simulation, so these need no indexer route and reflect the chain head.
+- *Read* — `coins_list`, `coins_orderbook`, `coins_trade_params`, `coins_quote`, `coins_estimate_market`, `coins_open_orders`, `coins_account`, `coins_balances` are fullnode simulations (bar `coins_list`), so they need no indexer route and reflect the chain head. `coins_markets`, `coins_market_orders`, `coins_recent_trades`, `coins_pool_metadata`, `coins_order`, `coins_fills`, `coins_trades` are indexer reads: every market, every resting order with its owner, the coin tape, and order and account history.
 - *Prepare* — `prepare_coin_deposit`, `prepare_coin_withdraw`, `prepare_coin_limit_order`, `prepare_coin_market_order`, `prepare_coin_swap`, `prepare_coin_cancel_order`, `prepare_coin_cancel_many_orders`, `prepare_coin_cancel_all_orders`, `prepare_coin_modify_order`, `prepare_coin_claim_settled`, `prepare_coin_create_pool`.
 
 Coin units differ from item units: every amount is **raw base units of its coin**, and prices are **1e9-scaled raw** (`quote = floor(base × price / 1e9)`), not CRED per item. `worstCaseSpend.asset` on a coin tool is the full normalized coin type, since a pool need not be quoted in CRED. Where the SDK would size a figure from a live read — a bid's deposit, a market buy's budget, a swap's `minOut` — the tool runs that read first and passes the result in, so the amount `intent` declares is the amount the bytes commit to.
 
 **Organizations (Armature)** — an organization is a *tree* of DAOs, and almost every question about one is really a question about a specific unit: which board votes, whose treasury, whose shared storage. Any unit id resolves the whole tree, so `orgId` is forgiving, but the answers are per-unit.
 
-97 tools — 22 read, 75 prepare — covering every cycle-7 `orgs.*` and `org.*` method except the closure-taking governance generics (see `EXCLUDED_SDK_PATHS`).
+104 tools — 23 read, 81 prepare — covering every cycle-7 `orgs.*` and `org.*` method except the closure-taking governance generics (see `EXCLUDED_SDK_PATHS`).
 
 - *Identity & discovery* — `org_get`, `org_batch`, `org_directory`, `org_for_player`, `org_search`, `org_seats`, `org_trading_account`, `org_proposals`, `org_accessible_keyspaces`.
 - *Governance reads* — `org_governance` (slots, configs, permission bits, the unit's pause/migration flags and freeze state), `org_proposal` (one proposal's live tally and deadlines; `null` once executed or deleted), `org_expired_proposals`, `org_freeze`, `org_capabilities`, `org_entries`.
@@ -104,8 +172,19 @@ Coin units differ from item units: every amount is **raw base units of its coin*
 - *Emergency freeze* — `prepare_org_freeze_type`, `prepare_org_unfreeze_type` (FreezeAdminCap holder, no vote), `prepare_org_unfreeze`, `prepare_org_freeze_set_max_duration`, `prepare_org_freeze_update_exempt`, `prepare_org_freeze_transfer_admin`.
 - *Encrypted entries* (member-gated, no vote) — `prepare_org_entry_publish`, `prepare_org_entry_update`, `prepare_org_entry_edit`, `prepare_org_entries_rotate_epoch`, `prepare_org_entry_remove`. These index ciphertext that is already uploaded; encrypting and decrypting need a wallet-signed Seal session and live in `@trinaryex/keyspace`.
 - *Upgrades* — `prepare_org_upgrade_propose`.
+- *Agent seats* — `org_agent_seat_status`, `prepare_org_agent_seat_create`, `prepare_org_agent_seat_configure`, `prepare_org_agent_seat_fund`, `prepare_org_agent_seat_pause`, `prepare_org_agent_seat_resume`, `prepare_org_agent_seat_reclaim`. A seat is a child unit that gives an agent a budget and gives the parent a kill switch. `create` is signed by the parent board and may come back `proposed`. `configure` is signed by the guardian, the seat's only member at that point. It executes or is refused, and never proposes. The agent then trades through the ordinary `prepare_org_*` trading tools with `seat` set to the seat. Nothing funds the seat on a schedule, so call `prepare_org_agent_seat_fund` yourself or from a keeper.
 
 `seat` and `unitId` are different things. `seat` is the unit you act *through*, meaning whose board votes. `unitId` is the unit you act *on*. A parent's board can target a child it does not sit on, and the action then routes through the parent's `SubOUControl`. Every governance write also takes `metadataIpfs`, which is recorded on the proposal.
+
+### Delegating trading to an agent
+
+An owner can let an agent trade without letting it withdraw:
+
+1. The **owner** calls `prepare_account_create_shared` with `sender` = their address and `trader` = the agent's address (optionally `initialDeposit`, `depositCap`). The bytes create a **new** trading account, mint a TradeCap to the agent, register the account and share it. Read the account and cap ids from the executed transaction's created objects.
+2. The **agent** calls the trading prepare tools — `prepare_limit_order`, `prepare_market_order`, `prepare_cancel_*`, `prepare_modify_order`, `prepare_claim_settled` and their `prepare_coin_*` counterparts — with `sender` = its own address plus `tradingAccountId` and `tradeCapId`. The bytes prove with `trading_account::generate_proof_as_trader`; nothing is deposited unless `depositCapId` is passed, so a bid the account cannot cover is refused.
+3. The **owner** passes `tradingAccountId` to `prepare_deposit_currency`, `prepare_withdraw_currency`, `prepare_revoke_account_cap` (and the other account tools) to fund, withdraw from or cut off the shared account.
+
+A TradeCap **cannot withdraw**: `trading_account::withdraw*` require the owner's signature (`EInvalidOwner`) or a WithdrawCap, and the trader-mode SDK refuses withdrawals before building. It **can lose value**, though — bad trades, fees, or trades against an account the agent's operator controls — so the deposit is the exposure. Revoke with `prepare_revoke_account_cap`. An existing wallet-owned account cannot be converted (Sui shares an object only in the transaction that creates it), and shared-object transactions go through consensus, so they are a little slower. See the SDK README's "Delegating trading to an agent" for the details.
 
 ### Governance actions have three outcomes, not one
 

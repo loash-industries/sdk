@@ -3,37 +3,60 @@
 [![npm version](https://img.shields.io/npm/v/%40trinaryex%2Fsdk)](https://www.npmjs.com/package/@trinaryex/sdk)
 [![license: MIT](https://img.shields.io/npm/l/%40trinaryex%2Fsdk)](#license)
 
-The official TypeScript trading SDK for
-[**Trinary Exchange**](https://trinary.exchange/), the player-built
-**EVE Frontier marketplace** — a Sui-based order-book market for trading
-items and currency across EVE Frontier trade hubs, built on the
-[Trinary Exchange CLOB Move contracts](https://github.com/loash-industries/trinary-exchange).
-Players and bots read live **EVE Frontier market data** through the
-[Trinary Exchange API](https://docs.trinary.exchange/) and trade by signing
-on-chain transactions with their own wallet or keypair.
+The official TypeScript SDK for building on **EVE Frontier** with the
+Trinary Exchange stack. It covers the player-built marketplace, the
+organizations that trade on it, the shared storage they keep at trade hubs and
+the hauling jobs that move cargo between them. Reads come from live game and
+market data through [Voidwire](https://voidwire.xyz). Writes are Sui
+transactions that you sign with your own wallet or keypair. The SDK never
+holds your key.
+
+| Product | What you can do | Where |
+|---|---|---|
+| **Item markets** ([Trinary Exchange](https://trinary.exchange/)) | Read order books at trade hubs. Place limit and market orders with automatic funding, follow fills, read fee tiers and claim settled proceeds | `client.market` · `client.orders` · `client.account` · `client.balances` |
+| **Coin markets** | Trade currency pairs, usually against CRED: limit, market and swap | `client.coins` |
+| **Organizations** ([Armature](./DESIGN-ARMATURE.md)) | Run an organization and its units: members, boards, proposals and votes, treasury, trading as the organization, its own currency, emergency freeze | `client.orgs` · `client.org(id)` |
+| **Shared storage** | Keep an organization's vault at a storage unit, and grant or revoke access to it | `org.vault` |
+| **Hauling** | Post, accept and deliver escrowed cargo jobs between hubs. Includes the job board, a to-do list and reputation | `client.hauling` |
+| **Map, players and world** | Solar systems, routes, characters and tribes, the item catalogue and crafting recipes | `client.spatial` · `client.routing` · `client.characters` · `client.world` |
+| **Explore** | 30-day CRED-volume leaderboards of players and public hubs, and one search over characters and organizations | `client.explore` |
+
+Two companion packages cover the rest of the stack:
+
+- **[`@trinaryex/mcp`](./mcp/README.md)** offers this SDK as
+  [MCP](https://modelcontextprotocol.io) tools for AI agents. It returns reads
+  and *unsigned* transactions. It never signs, never submits and stores no
+  credentials, so one hosted server can serve many agents.
+- **[`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace)**
+  shares encrypted data, such as an organization's saved locations, through
+  an access list kept on-chain.
+
+Common uses:
+
+- **Trading bots.** Funding and placing an order is one atomic transaction.
+  The SDK also covers fills, cancels and settled-proceeds claims.
+- **Market analytics.** Discovery feed, order books, spreads, VWAP and
+  paginated history.
+- **Organization tooling.** Every governance action tells you up front whether
+  it will execute now, become a proposal, or be refused.
+- **AI agents and CLIs.** Errors carry stable codes, on-chain aborts are
+  translated into plain text, and the same surface is available over MCP.
 
 - 🛰️ Browse the markets: **<https://trinary.exchange/>**
 - 📚 Full API documentation: **<https://docs.trinary.exchange/>**
 
-Built for exactly the things you'd want to build on an exchange:
-
-- **market analytics** — discovery feed, order books, spreads, VWAP, history streaming
-- **trading bots** — atomic order placement with automatic funding, fills, settled-proceeds claiming, cancels
-- **CLI tools** — everything is plain async TypeScript with typed errors
-- **agentic trading** — stable error codes plus human-readable on-chain abort translation
-
-> **Status: v1.0.0 — released.** The full read and write surface (deposits,
-> withdrawals, orders, cancels, claims) is verified end-to-end against the
-> live gateway and chain: a scripted trading lifecycle with real fills, fees,
-> and settled-proceeds claims, on top of 93 unit tests. Targets **testnet**
-> (the `stillness` world). See [DESIGN.md](./DESIGN.md).
+> **Status: 6.x on Sui testnet.** Reads default to the `stillness` world
+> ([another world](#reading-another-world) takes `tenant`). Every request is
+> checked against the gateway's published contract, in CI and daily against
+> the live gateway ([details](#lock-step-with-the-gateway)). Write paths are
+> exercised on testnet as real players. See [DESIGN.md](./DESIGN.md).
 
 ## Two planes, two auth models
 
 | Plane | Auth | What |
 |---|---|---|
-| **Reads** | API key (`x-api-key`) | discovery, order books, hubs, item balances, order status — billed per-request in compute units |
-| **Writes** | Your Sui signature | create account, deposit, withdraw, place/cancel orders — the API key never moves funds |
+| **Reads** | API key (`x-api-key`) | markets, order books, hubs, balances, orders, organizations, hauling jobs, the map and players. Billed per request in compute units |
+| **Writes** | Your Sui signature | trading, organization governance, shared storage, hauling. The API key never moves funds |
 
 One deliberate exception: **currency (CRED) balances are fullnode reads**, not
 API reads — order funding math needs head-current values.
@@ -113,6 +136,12 @@ Since 6.0, reads go to [Voidwire](https://voidwire.xyz)
 Voidwire serves every read the SDK makes. To keep reading through the Trinary
 Exchange gateway with a Trinary Exchange key, pass `gateway: 'triex'`. Keys are
 not shared between the two gateways.
+
+A few reads are Voidwire-only — the leaderboards, `market.hubTopItems` /
+`pools` / `poolFee`, `characters.players`, `world.itemVariants` and the
+indexed coin-pool reads (`coins.markets` / `marketOrders` / `recentTrades` /
+`poolMetadata` / `order` / `fills` / `trades`). On `gateway: 'triex'` they
+throw `NotOnGateway` without sending a request.
 
 ```ts
 const ro = new ReadOnlyClient({
@@ -240,7 +269,7 @@ whether the abort was `resolved`, came from a dependency package
 | `Unauthorized` | API key missing/revoked/wrong tier (HTTP 401/403) | fix the key; check it belongs to the configured `gateway` (Voidwire by default; a Trinary Exchange key needs `gateway: 'triex'`) |
 | `RateLimited` | compute-unit budget exhausted (HTTP 429) | wait `e.retryAfterMs`, retry |
 | `PaymentRequired` | Voidwire allowance and prepaid credits used up (HTTP 402) | buy credits at the URL in `e.message` |
-| `NotOnGateway` | the configured `gateway` doesn't serve this read | use `gateway: 'triex'` with a Trinary Exchange key |
+| `NotOnGateway` | the configured `gateway` doesn't serve this read | switch gateway: Voidwire-only reads (leaderboards, pools, coin-pool history, …) need the default `voidwire`; a read Voidwire lacks needs `gateway: 'triex'` |
 | `IndexerError` | 5xx / unexpected HTTP failure (`e.status` set) | retry with backoff |
 | `UnexpectedResponse` | response didn't match the pinned schema | report — API drift |
 | `HubNotFound` / `PoolNotFound` / `TradingAccountNotFound` / `OrderNotFound` / `FillNotFound` / `CharacterNotFound` / `TribeNotFound` / `ItemNotFound` / `SolarSystemNotFound` | unknown id for the target resource | check inputs (a system *name* may simply be unreported yet — try its id) |
@@ -251,30 +280,131 @@ whether the abort was `resolved`, came from a dependency package
 | `CharacterNotFound` | hangar flows need an on-chain character | pass `characterId` / create one |
 | `TransactionFailed` | on-chain abort (message carries the translated reason) | act on the message |
 | `AddressRequired` / `ExecutorRequired` / `ApiKeyRequired` / `ValidationFailed` | client-side config/input problems | fix locally |
+| `TraderNotPermitted` | a trader-mode client (`config.trader`) tried an owner-only operation — withdraw, mint/revoke a cap, register, deposit items | ask the account's owner |
+
+### Delegating trading to an agent
+
+Give an agent (a bot, an LLM, a friend's script) the right to **trade** your
+funds without the right to **take** them: it gets a TradeCap on a trading
+account, you keep withdrawal.
+
+```ts
+// Owner — one transaction: create a NEW account, mint a TradeCap to the
+// agent, fund it, register it, and make it a shared object.
+const { tradingAccountId, tradeCapId } = await owner.account.createShared({
+  trader: agentAddress,
+  initialDeposit: 50_000_000n, // 50 CRED — the most the agent can lose
+  // depositCap: true,         // optional: let the agent top it up from ITS wallet
+})
+
+// Agent — its own key, trader mode. Orders, cancels, modifies and
+// claimSettled prove with `generate_proof_as_trader`.
+const agent = new TriexClient({
+  suiClient, apiKey, address: agentAddress, executor: agentExecutor,
+  trader: { tradingAccountId, tradeCapId },
+})
+await agent.orders.limit({ storageUnitId, assetId, side: 'buy', price, quantity })
+await agent.account.withdrawCurrency() // throws TraderNotPermitted, builds nothing
+
+// Owner again — point a client at the shared account to fund, withdraw or revoke.
+const mine = new TriexClient({ suiClient, apiKey, address: ownerAddress, executor, tradingAccountId })
+await mine.account.depositCurrency({ amount: 10_000_000n })
+await mine.account.revokeCap({ capId: tradeCapId }) // the agent is cut off
+await mine.account.withdrawCurrency()
+```
+
+**What a TradeCap cannot do.** It cannot withdraw. `trading_account::withdraw`,
+`withdraw_all`, `withdraw_multicoin` and `withdraw_all_multicoin` each start
+with `generate_proof_as_owner`, which aborts with `EInvalidOwner` unless the
+transaction's sender is the account's owner; `withdraw_with_cap` and
+`withdraw_multicoin_with_cap` need a WithdrawCap, which `createShared` never
+mints. The proof a TradeCap yields (`generate_proof_as_trader`) is accepted
+only by the pool's order functions (`place_*_order`, `modify_order`,
+`cancel_*`) and `withdraw_settled_amounts`, all of which settle back into the
+same trading account. The SDK also refuses, before building anything,
+withdrawals, cap minting and revocation, registration and item deposits in
+trader mode (`TraderNotPermitted`).
+
+**What it can still do: lose your money.** A TradeCap can buy high and sell
+low, pay fees on churn, and — deliberately — trade against an account the
+agent's operator controls: rest an ask at an absurd price from their own
+account and lift it with yours. Nothing on-chain tells a bad trade from a
+malicious one. **Bound the exposure by what you deposit**: the account's
+balance is what the agent can lose, so fund it with what you are willing to
+lose and top it up as you go. Revoke the cap (`revokeCap`) the moment you stop
+trusting the agent; a revoked cap's next proof aborts with `EInvalidTrader`.
+A DepositCap only adds funds and carries no extra risk to you.
+
+**Why a new account.** The SDK's default trading account is address-owned, so
+only transactions its owner signs can touch it — a TradeCap held by another
+wallet is useless on it. A shared account fixes that, and Sui lets an object be
+shared only in the transaction that creates it: an existing account **cannot
+be converted**. `createShared` therefore always makes a new one.
+
+**Which account a client uses.** `account.get()`, every order and every
+deposit/withdraw resolve the account in this order: `config.trader` /
+`config.tradingAccountId` if set, otherwise the address's **wallet-owned**
+account (found on-chain with `listOwnedObjects`). A shared account has no
+address owner, so it is never picked up implicitly: an owner with both keeps
+operating the wallet-owned one until a client is pointed at the shared one.
+`createShared` always files the new account in the registry
+(`registry::get_trading_account_ids`), so it can be found from the owner's
+address later.
+
+**Funding in trader mode.** A TradeCap cannot deposit. A bid the account
+cannot cover fails with `InsufficientBalance` before anything is built, unless
+`trader.depositCapId` is set, in which case the shortfall comes from the
+agent's own wallet via `deposit_with_cap`. Sells never pull from a hangar in
+trader mode: the items must already be in the account. Coin pools
+(`client.coins`) work the same way.
+
+**Latency.** Shared objects go through consensus, so a shared account's
+transactions take a little longer to finalize than an owned one's.
+
+`scripts/agent-delegation.mjs` runs the whole flow on testnet with two keys.
+
+### Naming your bot
+
+Outside browsers, every read carries an `x-triex-client` header naming the
+software that made it (`@trinaryex/sdk` by default). Add your own name so
+usage can be told apart from other scripts on the same key:
+
+```ts
+import { setClientName } from '@trinaryex/sdk'
+setClientName('my-hauler/1.2') // → x-triex-client: my-hauler/1.2 @trinaryex/sdk
+```
+
+It is process-wide, carries nothing about you or your key, and is never sent
+from a browser (a custom header would make every read a CORS preflight). The
+MCP server names itself `@trinaryex/mcp/<version>`.
 
 ## API surface
 
 | Group | Methods |
 |---|---|
-| `account` | `get` · `ensure` · `register` · `depositCurrency` · `depositItems` · `withdrawCurrency` · `withdrawItems` · `sweepable` · `claimSettled` · `owners` · `mintCap` · `revokeCap` · `caps` |
+| `account` | `get` · `ensure` · `createShared` · `register` · `depositCurrency` · `depositItems` · `withdrawCurrency` · `withdrawItems` · `sweepable` · `claimSettled` · `owners` · `mintCap` · `revokeCap` · `caps` |
 | `balances` | `atHub` (items: warehouse/marketplace/hangar) · `currency` (CRED wallet + BM, fullnode) |
 | `market` | `discover` · `hub` · `itemsAtHub` · `searchItems` · `resolvePool` · `orderbook` · `poolMetadata` · `createPool` · `claimOperatorShare` |
-| `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` |
+| `market` (feeds & prices) | `recentTrades` · `displayPrices` · `displayPrice` · `hubEconomics` · `topPoolsByFees` · `stats` · `hubTopItems`¹ · `pools`¹ · `poolFee`¹ |
 | `market` (locations) | `hubLocations` · `itemLocations` · `nearbyHubs` · `nearbyHubsBySystem` · `hubsEnriched` · `assemblyOwners` · `assembliesEnriched` · `solarSystemNames` |
 | `orders` | `fees` · `limit` · `market` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `openOrders` · `fills` · `trades` · `get` (any order, any state) · `fill` (by event digest) |
 | `spatial` | `system` · `systems` · `nearbySystems` · `systemsNearCoordinates` · `autocompleteSystems` · `stats` |
 | `routing` | `route` · `compare` · `stats` |
-| `characters` | `get` · `byAddress` · `byName` · `batch` · `tribe` |
-| `world` | `items` · `item` · `recipes` · `recipesFor` |
+| `characters` | `get` · `byAddress` · `byName` · `batch` · `tribe` · `players`¹ |
+| `world` | `items` · `item` · `recipes` · `recipesFor` · `itemVariants`¹ |
+| `explore` | `leaderboard`¹ · `hubLeaderboard`¹ · `search` (characters + organizations) |
 | `hauling` | reads: `agreements` (job board) · `agreement` · `config` · `stats` · `orgAgreements` · `playerAgreements` · `actions` (to-do list) · `claimable` · `reputation`; writes: `post` · `accept` · `deliver` · `cancel` · `default` · `forfeit` · `collect` · `deleteCap` — see below |
-| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `claimSettled` · `createPool` — see below |
+| `coins` | `list` · `resolvePool` · `orderbook` · `tradeParams` · `quote` · `estimateMarket` · `openOrders` · `account` · `balances` · `deposit` · `withdraw` · `limit` · `market` · `swap` · `cancel` · `cancelMany` · `cancelAll` · `modify` · `claimSettled` · `createPool`; indexed: `markets`¹ · `marketOrders`¹ · `recentTrades`¹ · `poolMetadata`¹ · `order`¹ · `fills`¹ · `trades`¹ — see below |
 | `orgs` | `get` · `batch` · `directory` · `forPlayer` · `search` · `proposals` · `seats` · `tradingAccount` · `accessibleKeyspaces` · `vaultsAtHub` |
 | `org(id)` handle | `.governance` · `.members` · `.metadata` · `.types` · `.treasury` · `.orders` · `.vault` — see below |
-| helpers | `aggregateLevels` · `midPrice` · `spread` · `depth` · `vwap` · `estimateMarketBuyCost` · `estimateMarketSellProceeds` · `computeBidQuoteDeposit` · `computeAskProceeds` · `computeQuoteFee` · `iterateDiscovery/Fills/Trades/OpenOrders/RecentTrades/HubLocations/ItemLocations/OrgDirectory/Agreements/PlayerAgreements/ClaimableAgreements` · `untilIndexed` · `client.checkpointOf` / `transactionCheckpoint` · `explainMoveAbort` / `explainMoveAbortDetailed` · `toBase` / `fromBase` |
+| helpers | `aggregateLevels` · `midPrice` · `spread` · `depth` · `vwap` · `estimateMarketBuyCost` · `estimateMarketSellProceeds` · `computeBidQuoteDeposit` · `computeAskProceeds` · `computeQuoteFee` · `iterateDiscovery/Fills/Trades/OpenOrders/RecentTrades/HubLocations/ItemLocations/OrgDirectory/Agreements/PlayerAgreements/ClaimableAgreements/Leaderboard/HubLeaderboard/Players/Pools/CoinMarkets/CoinMarketOrders/CoinRecentTrades/CoinFills/CoinTrades` · `untilIndexed` · `client.checkpointOf` / `transactionCheckpoint` · `explainMoveAbort` / `explainMoveAbortDetailed` · `toBase` / `fromBase` |
+
+¹ Voidwire only — `NotOnGateway` on `gateway: 'triex'`.
 
 `ReadOnlyClient` exposes the same reads flat (`ro.recentTrades()`,
-`ro.order()`, `ro.character()`, `ro.route()`, `ro.worldItems()`, …), and
-`coins`, `orgs` and `hauling` as groups, with identity always explicit. Every read's JSDoc gives its compute-unit cost —
+`ro.order()`, `ro.character()`, `ro.route()`, `ro.worldItems()`,
+`ro.hubTopItems()`, `ro.players()`, …), and `coins`, `orgs`, `hauling` and
+`explore` as groups, with identity always explicit. Every read's JSDoc gives its compute-unit cost —
 from 20 CU (a single lookup) to 150 CU (`discover`) and 300 CU
 (`routing.compare`, three route searches).
 
@@ -291,6 +421,13 @@ const order = await client.orders.get({ poolId, orderId })
 
 // Who is behind an address, and their tribe.
 const [who] = await client.characters.batch({ addresses: [wallet] })
+
+// Who and where trades the most: 30-day CRED volume, hourly snapshots.
+const { entries: topPlayers } = await client.explore.leaderboard({ limit: 10 })
+const { entries: topHubs } = await client.explore.hubLeaderboard()
+const top = await client.market.hubTopItems(hubId, { days: 7 })
+// One search over character names and organizations.
+const { characters, orgs } = await client.explore.search('rin')
 
 // Static reference data — fetch once, cache.
 const items = await client.world.items()            // assetId strings
@@ -400,10 +537,13 @@ await client.coins.swap({ ...pool, side: 'buy', amountIn: 1_000_000n }) // walle
 await client.coins.claimSettled({ pools: [pool], withdrawCoinTypes: ['0x…::wbtc::WBTC'] })
 ```
 
-- **Reads come from the fullnode.** The coin-pool indexer routes are not on the
-  gateway, so books, fees, open orders and account state are simulated view
-  calls (head-current, no API key cost). Only `coins.list()` (`GET /v1/coins`)
-  is an indexer read. `ReadOnlyClient` takes an optional `suiClient` for these.
+- **Two read sources.** Books, fees, an account's open orders and state are
+  fullnode view calls (head-current, no API key cost); `ReadOnlyClient` takes
+  an optional `suiClient` for these. The indexer serves `coins.list()` and,
+  through Voidwire only, the history and market-wide views: `markets()` (every
+  coin market), `marketOrders()` (resting orders on every book, with owners),
+  `recentTrades()` (the coin tape), `poolMetadata()`, `order()` (any order,
+  any state, with fills), and an account's `fills()` / `trades()`.
 - **Prices are 1e9-scaled:** `quote = base × price / 1e9`; human price is
   `raw / 10^(9 + quoteDecimals − baseDecimals)` (`coinPriceToRaw` /
   `formatCoinPrice`). No lot/tick size; a resting order needs
@@ -454,13 +594,20 @@ delay is zero. `org.governance.read()` returns those configs.
 
 | Group | Methods |
 |---|---|
-| `governance` | `read` · `resolve` · `paths` · `run` · `runBatch` · `runComposite` · `canComposite` · `vote` · `execute` · `tryExpire` · `proposals` |
+| `governance` | `read` · `resolve` · `paths` · `run` · `runBatch` · `runComposite` · `canComposite` · `proposals` · `proposal` · `vote` · `execute` · `expired` · `deleteExpired` · `deleteExhaustedFrame` |
 | `members` | `add` · `remove` · `setBoard` |
 | `metadata` | `update` |
-| `types` | `enable` · `updateConfig` · `enableComposite` · `enableSendCoin` · `enableTrading` |
-| `treasury` | `balances` · `balance` · `itemBalance` · `deposit` · `send` · `sendToOrg` |
-| `orders` | `ensureAccount` · `limit` · `cancel` · `buyFromTreasury` · `sellFromDaoVault` · `sweepCoin` · `sweepItems` · `sweepAll` |
-| `vault` | `atHub` · `resolve` · `info` · `balance` · `init` · `deposit` · `withdraw` · `grant` · `revoke` · `deinit` |
+| `types` | `enable` · `disable` · `updateConfig` · `enableComposite` · `enableSendCoin` · `enableSendCoinToOrg` · `enableSendSmallPayment` · `enableTrading` |
+| `capabilities` | `list` · `enableBypass` · `disableBypass` |
+| `treasury` | `balances` · `balance` · `deposit` · `claim` · `send` · `sendSmall` · `sendToOrg` |
+| `orders` | `ensureAccount` · `deposit` · `limit` · `market` · `cancel` · `buyFromTreasury` · `sellFromVault` · `enableCoinPair` · `limitCoin` · `cancelCoin` · `createPool` · `sweepCoin` · `sweepItems` · `sweepAll` |
+| `vault` (shared storage) | `atHub` · `resolve` · `info` · `balance` · `init` · `deposit` · `withdraw` · `grant` · `revoke` · `rekey` · `deinit` |
+| `currency` | `enable` · `adopt` · `mint` · `mintAllowance` · `configureAllowance` · `mintWithAllowance` · `burn` · `returnCap` |
+| `units` | `create` · `pause` · `unpause` · `transferCap` · `reclaimCap` · `spinOut` · `spawnSuccessor` · `transferAssets` · `destroy` |
+| `freeze` | `read` · `freezeType` · `unfreezeType` · `unfreeze` · `setMaxDuration` · `updateExempt` · `transferAdmin` |
+| `entries` (encrypted, member-gated) | `list` · `publish` · `update` · `edit` · `rotateEpoch` · `remove` |
+| `upgrade` | `propose` |
+| `agentSeat` | `create` · `configure` · `fund` · `pause` · `resume` · `reclaim` · `status` |
 
 Four things worth knowing before you call them:
 
@@ -476,6 +623,45 @@ Four things worth knowing before you call them:
   answers for *your* organization.
 - **`types.enableTrading({ bindToBaseType })` is irreversible.** It binds the
   coin-pool order types to one base coin permanently. Leave it unset.
+
+### Agent seats
+
+An agent seat gives an agent a budget and gives you a kill switch. It works the
+same for a one-person organization as for a tribe. The seat is a child unit
+whose board is you (the *guardian*) and the agent. Trading is single-vote there,
+so the agent places each order in one transaction with no vote from anyone
+else. Every type that could widen the seat's own permissions needs both votes,
+and the parent can stop the seat without any vote on it.
+
+```ts
+const org = await client.org(myOrgId)
+const { unitId } = await org.agentSeat.create({ name: 'Agent', metadataUri })  // parent board
+// …re-open the handle once the indexer has the new unit, then, as the guardian:
+await org.agentSeat.configure({ unitId, agent: AGENT, orderCooldownMs: 5_000 })
+await org.agentSeat.fund({ unitId, amount: 1_000_000_000n })                   // top up, again later
+// the agent: (await agentClient.org(unitId)).orders.limit({ … })
+await org.agentSeat.status(unitId)        // budget, cooldowns, envelope.holds
+await org.agentSeat.pause({ unitId })     // kill switch; resume({ unitId }) undoes it
+await org.agentSeat.reclaim({ unitId, agent: AGENT })  // agent off the board, for good
+```
+
+Each write returns `RunOutcome`. `create` comes back `proposed` on a parent
+board where one vote is not enough. The parent needs `CreateSubOU` and
+`SendCoinToOU<T>` enabled.
+
+**Enforced on-chain:** the agent can spend only what is in the seat's treasury
+and trading account. It can place, cancel, fund and sweep, but it cannot create
+pools or move items through shared storage. Each order slot is held to its
+cooldown. The agent cannot change the seat's board, types or configs, lift a
+freeze, or run a composite without the guardian's vote. The parent's pause and
+reclaim go through its `SubOUControl`, so the agent cannot block them.
+
+**Not enforced:** nothing tops the seat up on a schedule. You call `fund`
+yourself, or a keeper with a parent seat does. Order size is not capped, and the
+chain cannot tell a good trade from a bad one. The agent can lose the whole
+budget, including by trading against an account it controls, so size the budget
+to what you can afford to lose. A pause stops new actions, but orders already
+resting on a book can still fill. See DESIGN-ARMATURE.md §14.
 
 ## Units & money
 
@@ -631,8 +817,15 @@ contracts, so a renamed or deleted constant fails `npm run tscheck`.
   Trinary Exchange trading API
 - [Trinary Exchange CLOB contracts](https://github.com/loash-industries/trinary-exchange)
   — the Sui Move order-book contracts this SDK talks to
+- [Voidwire](https://voidwire.xyz) — the metered EVE Frontier data API the
+  SDK reads through by default; create keys and buy credits there
 - [`@trinaryex/sdk` on npm](https://www.npmjs.com/package/@trinaryex/sdk)
-- [Design notes](./DESIGN.md) — architecture, scope, and verification history
+- [`@trinaryex/mcp`](./mcp/README.md) — the same surface as MCP tools for AI agents
+- [`@trinaryex/keyspace`](https://www.npmjs.com/package/@trinaryex/keyspace) —
+  encrypted data shared through on-chain access lists
+- Design notes: [DESIGN.md](./DESIGN.md) (architecture, scope, verification
+  history) · [DESIGN-ARMATURE.md](./DESIGN-ARMATURE.md) (organizations) ·
+  [DESIGN-COINS.md](./DESIGN-COINS.md) (coin markets)
 
 ## License
 

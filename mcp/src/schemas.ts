@@ -48,8 +48,33 @@ export const orderSide = z.enum(['buy', 'sell'])
 /** The address a prepared transaction is built for. Only its key can sign. */
 export const senderShape = {
   sender: suiAddress.describe(
-    'Sui address the transaction is built for; only this address can sign the result.',
+    'Address that will sign; the transaction is built for it.',
   ),
+}
+
+/**
+ * Operate a SHARED trading account (prepare_account_create_shared) as its
+ * owner, instead of the sender's wallet-owned one. The server instructions
+ * explain shared accounts once; these descriptions stay short.
+ */
+export const accountTargetShape = {
+  tradingAccountId: objectId
+    .optional()
+    .describe('Shared account you own (default: yours).'),
+}
+
+/**
+ * Trade a shared account: as its owner (`tradingAccountId` alone), or as an
+ * agent holding a TradeCap on it (`tradingAccountId` + `tradeCapId`).
+ */
+export const traderShape = {
+  tradingAccountId: objectId
+    .optional()
+    .describe('Shared account to trade (default: yours).'),
+  tradeCapId: objectId
+    .optional()
+    .describe('Your TradeCap on it (trader mode).'),
+  depositCapId: objectId.optional().describe('Your DepositCap on it.'),
 }
 
 export const hubAssetShape = {
@@ -140,7 +165,7 @@ export const minCheckpointShape = {
   minCheckpoint: u64
     .optional()
     .describe(
-      'Read-your-writes: only serve data that includes this indexer checkpoint, e.g. the checkpoint of a transaction you just ran. If the indexer is behind, the read waits briefly and then answers with what it has.',
+      'Read-your-writes: wait for this indexer checkpoint (e.g. your last transaction’s).',
     ),
 }
 

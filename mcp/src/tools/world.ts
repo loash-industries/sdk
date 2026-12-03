@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ok } from '../result.js'
-import { objectId, suiAddress } from '../schemas.js'
+import { minCheckpointShape, objectId, suiAddress } from '../schemas.js'
 import type { ToolDef } from './types.js'
 
 /**
@@ -242,5 +242,64 @@ export const worldTools: ToolDef[] = [
     },
     handler: async (ctx, args) =>
       ok(await ctx.readClient().recipesFor(args.assetId)),
+  },
+  {
+    name: 'characters_players',
+    title: 'List players',
+    description:
+      'Every player (wallet) with a character, in address order, each with its current (newest) character name on the tenant and when that character was created. Up to 1000 per page; page by passing nextCursor back as cursor. For one wallet use characters_by_address; to find someone by name use explore_search. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'characters.players',
+    inputShape: {
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .max(1000)
+        .optional()
+        .describe('Players per page (default 500, max 1000).'),
+      cursor: z.string().optional(),
+    },
+    handler: async (ctx, args) => ok(await ctx.readClient().players(args)),
+  },
+  {
+    name: 'world_item_variants',
+    title: 'List an item’s variants in storage',
+    description:
+      'One item type’s keys — the plain item and each neotype variant — that have units in live storage units, ranked by supply (default) or by how many storage units hold them, with the type’s total supply. Supply is a decimal string; variantId is null for the plain item. A 5-minute snapshot. Page down the ranking by passing nextCursor as `before`, up with prevCursor as `after`. market_search_items with variants gives the top few per match. Voidwire only. Costs 30 CU.',
+    kind: 'read',
+    sdkPath: 'world.itemVariants',
+    inputShape: {
+      typeId: z
+        .string()
+        .min(1)
+        .describe(
+          'Base item type id, e.g. "97937" (a full variant key resolves to its base type).',
+        ),
+      sort: z
+        .enum(['supply', 'storage_units'])
+        .optional()
+        .describe('Rank by units in storage (default) or storage units.'),
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .max(200)
+        .optional()
+        .describe('Keys per page (default 50, max 200).'),
+      before: z
+        .string()
+        .optional()
+        .describe('A page’s nextCursor: the keys ranked below it.'),
+      after: z
+        .string()
+        .optional()
+        .describe('A page’s prevCursor: the keys ranked above it.'),
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) => {
+      const { typeId, ...opts } = args
+      return ok(await ctx.readClient().itemVariants(typeId, opts))
+    },
   },
 ]

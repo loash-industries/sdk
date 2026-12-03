@@ -5,9 +5,13 @@ import {
   bigOpt,
   coinPoolSelectorShape,
   coinType,
+  historyPagingShape,
+  locationPagingShape,
+  minCheckpointShape,
   objectId,
   orderSide,
   suiAddress,
+  u128,
   u64,
 } from '../schemas.js'
 import type { ToolDef } from './types.js'
@@ -17,10 +21,13 @@ import type { ToolDef } from './types.js'
  * a CLOB between two Move coin types, as opposed to the item markets the
  * `market_*` tools read.
  *
- * Only `coins_list` is an indexer read. Everything else is a head-current
- * fullnode simulation (the coin-pool indexer routes are not on the public
- * gateway), served through the shared, credential-free Sui client the read
- * client carries.
+ * Two sources. `coins_list` and the history / market-wide tools
+ * (`coins_markets`, `coins_market_orders`, `coins_recent_trades`,
+ * `coins_pool_metadata`, `coins_order`, `coins_fills`, `coins_trades`) are
+ * indexer reads — the coin-pool routes are Voidwire-only. Books, an account's
+ * orders and state, fees and quotes are head-current fullnode simulations,
+ * served through the shared, credential-free Sui client the read client
+ * carries.
  *
  * Units: every amount is RAW base units of its coin as a decimal string, and
  * prices are 1e9-scaled raw (`quote = floor(base × price / 1e9)`), not the
@@ -186,5 +193,124 @@ export const coinTools: ToolDef[] = [
     },
     handler: async (ctx, args) =>
       ok(await ctx.readClient().coins.balances(args)),
+  },
+  {
+    name: 'coins_markets',
+    title: 'List coin markets',
+    description:
+      'Every coin market from the indexer, deepest books first: pool id and name, base/quote coin types, symbols and decimals, entry taker/maker fees (1e9-scaled), best bid/ask and last price (raw, 1e9-scaled), resting orders and traders, last trade time. The market-wide view coins_list gives per coin. Page by passing nextCursor back as cursor. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'coins.markets',
+    inputShape: { ...locationPagingShape },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().coins.markets(args)),
+  },
+  {
+    name: 'coins_market_orders',
+    title: 'List resting coin orders',
+    description:
+      'Orders resting on every coin book (or one, with poolId), newest activity first, from the indexer — each with its pair and its owner: tradingAccountId, traderAddress and traderName (character or organization). Filter by tradingAccountId, poolId, coinType (either side of the pair) and side. Raw 1e9-scaled prices, raw base-unit quantities. coins_open_orders is the head-current on-chain read for one account in one pool. Page by passing nextCursor back as cursor. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'coins.marketOrders',
+    inputShape: {
+      tradingAccountId: tradingAccountId
+        .optional()
+        .describe('Only this trading account’s orders.'),
+      poolId: objectId.optional().describe('Only this coin pool’s orders.'),
+      coinType: coinType
+        .optional()
+        .describe('Only markets with this coin as base or quote.'),
+      side: z.enum(['buy', 'sell', 'both']).optional(),
+      ...locationPagingShape,
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().coins.marketOrders(args)),
+  },
+  {
+    name: 'coins_recent_trades',
+    title: 'Read the coin tape',
+    description:
+      'The latest trades across every coin market (or one, with poolId), newest first. price, quantity and feeAmount are HUMAN-READABLE decimal strings; priceRaw (1e9-scaled) and quantityRaw (base units) are raw. side is the taker’s. Page back by passing nextCursor as `before`, poll for new trades with `after`. Voidwire only. Costs 50 CU per page.',
+    kind: 'read',
+    sdkPath: 'coins.recentTrades',
+    inputShape: {
+      poolId: objectId.optional().describe('Only this coin pool’s trades.'),
+      limit: z.number().int().positive().max(100).optional(),
+      before: historyPagingShape.before,
+      after: historyPagingShape.after,
+    },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().coins.recentTrades(args)),
+  },
+  {
+    name: 'coins_pool_metadata',
+    title: 'Get coin pool metadata',
+    description:
+      'A coin pool’s indexed metadata: base/quote coin types, symbols, names and decimals, pool name, min/lot/tick size (raw base units), entry taker and maker fee (1e9-scaled, with decimal rates) and priceScaling, the divisor for raw prices. coins_trade_params is the live on-chain fee read for sizing an order. Voidwire only. Costs 20 CU.',
+    kind: 'read',
+    sdkPath: 'coins.poolMetadata',
+    inputShape: { poolId: objectId.describe('Coin pool object id.') },
+    handler: async (ctx, args) =>
+      ok(await ctx.readClient().coins.poolMetadata(args.poolId)),
+  },
+  {
+    name: 'coins_order',
+    title: 'Look up a coin order',
+    description:
+      'One coin-market order, whatever became of it: status open, filled or cancelled, order type, original/remaining/filled quantity, price, trading account, base and quote coin, and its fill history (price, quantities, fee, role, counterparty). Answers for orders that have left the book, which coins_open_orders cannot. Raw integers as decimal strings. Voidwire only. Costs 30 CU.',
+    kind: 'read',
+    sdkPath: 'coins.order',
+    inputShape: {
+      poolId: objectId.describe('Coin pool the order rests (or rested) on.'),
+      orderId: u128.describe(
+        'Order id (Move u128) as a decimal string — past 2^53, never a JSON number.',
+      ),
+    },
+    handler: async (ctx, args) => ok(await ctx.readClient().coins.order(args)),
+  },
+  {
+    name: 'coins_fills',
+    title: 'List coin fills',
+    description:
+      'A trading account’s coin-market fills, newest first, from its own side: pool, order id, counterparty, price (1e9-scaled), base and quote quantity, the fee it paid, and its role (maker/taker). Filter by poolId and side (role). Page back by passing nextCursor as `before`. Voidwire only. Costs 30 CU per page.',
+    kind: 'read',
+    sdkPath: 'coins.fills',
+    inputShape: {
+      tradingAccountId,
+      poolId: objectId.optional().describe('Only this coin pool’s fills.'),
+      side: z
+        .enum(['maker', 'taker', 'all'])
+        .optional()
+        .describe('The account’s role in the fill (default all).'),
+      limit: z.number().int().positive().max(100).optional(),
+      before: historyPagingShape.before,
+      after: historyPagingShape.after,
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) => ok(await ctx.readClient().coins.fills(args)),
+  },
+  {
+    name: 'coins_trades',
+    title: 'List coin trades',
+    description:
+      'A trading account’s coin-market trades, newest first: pool, order id, its side (buy/sell) and role (maker/taker), price (1e9-scaled), base and quote quantity, fee, counterparty, and the pair’s coin types, symbols and decimals. Filter by side (role) and baseCoinType. Page back by passing nextCursor as `before`. Voidwire only. Costs 30 CU per page.',
+    kind: 'read',
+    sdkPath: 'coins.trades',
+    inputShape: {
+      tradingAccountId,
+      side: z
+        .enum(['maker', 'taker', 'all'])
+        .optional()
+        .describe('The account’s role in the trade (default all).'),
+      baseCoinType: coinType
+        .optional()
+        .describe('Only trades with this base coin.'),
+      limit: z.number().int().positive().max(100).optional(),
+      before: historyPagingShape.before,
+      after: historyPagingShape.after,
+      ...minCheckpointShape,
+    },
+    handler: async (ctx, args) => ok(await ctx.readClient().coins.trades(args)),
   },
 ]

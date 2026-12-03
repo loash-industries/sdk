@@ -6,8 +6,26 @@ import type {
   HaulingAgreement,
   PlayerAgreementsParams,
 } from './hauling/types'
+import type {
+  CoinAccountTrade,
+  CoinFillsParams,
+  CoinMarketOrder,
+  CoinMarketOrdersParams,
+  CoinMarketsParams,
+  CoinPoolMarket,
+  CoinRecentTrade,
+  CoinRecentTradesParams,
+  CoinTradesParams,
+} from './coins/types'
 import type { IndexerClient } from './queries'
 import type {
+  CursorPageParams,
+  HubLeaderboardEntry,
+  LeaderboardEntry,
+  LeaderboardParams,
+  Player,
+  PoolSummary,
+  PoolsParams,
   DiscoveryFilters,
   DiscoveryOrder,
   Fill,
@@ -304,4 +322,207 @@ export async function* iterateClaimableAgreements(
     if (!page.nextCursor || page.agreements.length === 0) return
     cursor = page.nextCursor
   }
+}
+
+// ─── Voidwire-only reads ─────────────────────────────────────────────────────
+
+/** Walk an opaque-`cursor` feed: `fetch(cursor)` → `[rows, nextCursor]`. */
+async function* walkCursor<T>(
+  first: string | undefined,
+  fetch: (cursor: string | undefined) => Promise<[T[], string | null]>,
+  options?: IterateOptions,
+): AsyncGenerator<T> {
+  const max = options?.maxItems ?? 10_000
+  let cursor = first
+  let yielded = 0
+  for (;;) {
+    const [rows, next] = await fetch(cursor)
+    for (const row of rows) {
+      yield row
+      if (++yielded >= max) return
+    }
+    if (!next || rows.length === 0) return
+    cursor = next
+  }
+}
+
+/** Walk an epoch-ms `before` feed; `at` reads a row's timestamp. */
+async function* walkBefore<T>(
+  first: number | undefined,
+  fetch: (before: number | undefined) => Promise<[T[], string | null]>,
+  at: (row: T) => number,
+  options?: IterateOptions,
+): AsyncGenerator<T> {
+  const max = options?.maxItems ?? 10_000
+  let before = first
+  let yielded = 0
+  for (;;) {
+    const [rows, nextCursor] = await fetch(before)
+    for (const row of rows) {
+      yield row
+      if (++yielded >= max) return
+    }
+    const last = rows.at(-1)
+    const next = nextBefore(
+      nextCursor,
+      last === undefined ? undefined : at(last),
+    )
+    if (next === null) return
+    before = next
+  }
+}
+
+/** Stream the player leaderboard, best first (50 CU per page). */
+export function iterateLeaderboard(
+  indexer: IndexerClient,
+  params?: LeaderboardParams,
+  options?: IterateOptions,
+): AsyncGenerator<LeaderboardEntry> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.leaderboard({ ...params, cursor })
+      return [page.entries, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream the public hub leaderboard, best first (50 CU per page). */
+export function iterateHubLeaderboard(
+  indexer: IndexerClient,
+  params?: CursorPageParams,
+  options?: IterateOptions,
+): AsyncGenerator<HubLeaderboardEntry> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.hubLeaderboard({ ...params, cursor })
+      return [page.entries, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream every player with a character, in address order (50 CU per page). */
+export function iteratePlayers(
+  indexer: IndexerClient,
+  params?: CursorPageParams,
+  options?: IterateOptions,
+): AsyncGenerator<Player> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.players({ ...params, cursor })
+      return [page.players, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream every pool, oldest first (30 CU per page). */
+export function iteratePools(
+  indexer: IndexerClient,
+  params?: PoolsParams,
+  options?: IterateOptions,
+): AsyncGenerator<PoolSummary> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.pools({ ...params, cursor })
+      return [page.pools, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream every coin market, deepest books first (50 CU per page). */
+export function iterateCoinMarkets(
+  indexer: IndexerClient,
+  params?: CoinMarketsParams,
+  options?: IterateOptions,
+): AsyncGenerator<CoinPoolMarket> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.coinMarkets({ ...params, cursor })
+      return [page.markets, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream resting orders across every coin book (50 CU per page). */
+export function iterateCoinMarketOrders(
+  indexer: IndexerClient,
+  params?: CoinMarketOrdersParams,
+  options?: IterateOptions,
+): AsyncGenerator<CoinMarketOrder> {
+  return walkCursor(
+    params?.cursor,
+    async (cursor) => {
+      const page = await indexer.coinMarketOrders({ ...params, cursor })
+      return [page.orders, page.nextCursor]
+    },
+    options,
+  )
+}
+
+/** Stream the coin-market tape, newest first (50 CU per page). */
+export function iterateCoinRecentTrades(
+  indexer: IndexerClient,
+  params?: CoinRecentTradesParams,
+  options?: IterateOptions,
+): AsyncGenerator<CoinRecentTrade> {
+  return walkBefore(
+    params?.before,
+    async (before) => {
+      const page = await indexer.coinRecentTrades({ ...params, before })
+      return [page.trades, page.nextCursor]
+    },
+    (trade) => trade.tradedAt,
+    options,
+  )
+}
+
+/** Stream a trading account's coin fills, newest first (30 CU per page). */
+export function iterateCoinFills(
+  indexer: IndexerClient,
+  tradingAccountId: string,
+  params?: Omit<CoinFillsParams, 'tradingAccountId'>,
+  options?: IterateOptions,
+): AsyncGenerator<Fill> {
+  return walkBefore(
+    params?.before,
+    async (before) => {
+      const page = await indexer.coinFills(tradingAccountId, {
+        ...params,
+        before,
+      })
+      return [page.fills, page.nextCursor]
+    },
+    (fill) => fill.filledAt,
+    options,
+  )
+}
+
+/** Stream a trading account's coin trades, newest first (30 CU per page). */
+export function iterateCoinTrades(
+  indexer: IndexerClient,
+  tradingAccountId: string,
+  params?: Omit<CoinTradesParams, 'tradingAccountId'>,
+  options?: IterateOptions,
+): AsyncGenerator<CoinAccountTrade> {
+  return walkBefore(
+    params?.before,
+    async (before) => {
+      const page = await indexer.coinTrades(tradingAccountId, {
+        ...params,
+        before,
+      })
+      return [page.trades, page.nextCursor]
+    },
+    (trade) => trade.tradedAt,
+    options,
+  )
 }

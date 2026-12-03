@@ -30,15 +30,15 @@ const PROPOSED_NOTE =
 
 export const actingShape = {
   orgId: objectId.describe(
-    'Organization object id — the root or any unit in its tree.',
+    'Organization id: the root or any unit in its tree.',
   ),
   sender: suiAddress.describe(
-    'Sui address the transaction is built for; only this address can sign it. Also the address whose board seat is resolved.',
+    'Address that will sign; its board seats are resolved.',
   ),
   seat: objectId
     .optional()
     .describe(
-      'Unit id to act THROUGH (whose board votes). Defaults to the caller’s highest-authority seat.',
+      'Unit to act through (whose board votes). Default: your highest seat.',
     ),
 }
 
@@ -57,16 +57,12 @@ export const ACTING_SYNTHETIC = {
 export const runOptionsShape = {
   unitId: objectId
     .optional()
-    .describe(
-      'The unit to act ON (default: the acting seat). A parent’s board can target a child it does not sit on — the action then routes through the parent’s SubOUControl.',
-    ),
+    .describe('Unit to act on. Default: the seat; may be a child of it.'),
   metadataIpfs: z
     .string()
     .min(1)
     .optional()
-    .describe(
-      'IPFS reference recorded on the proposal (ProposalCreated.metadata_ipfs). Upload it first — this server hosts nothing.',
-    ),
+    .describe('IPFS reference recorded on the proposal. Upload it first.'),
 }
 
 /** Pick the `RunOptions` out of a tool's arguments. */

@@ -73,8 +73,49 @@ describe('gatewayPath', () => {
     ['/v1/players/0x1/accessible-keyspaces', 'orgs'],
     ['/v1/players/0x1/agreements', 'hauling'],
     ['/v1/players/0x1/agreements/claimable', 'hauling'],
+    ['/v1/players', 'characters'],
+    ['/v1/leaderboard', 'explore'],
+    ['/v1/leaderboard/hubs', 'explore'],
+    ['/v1/search', 'explore'],
+    ['/v1/hubs/0x1/top-items', 'hubs'],
+    ['/v1/pools', 'trading'],
+    ['/v1/pools/0x1/fee', 'trading'],
+    ['/v1/coin-pools/discovery', 'trading'],
+    ['/v1/coin-pools/0x1/orders/7', 'trading'],
+    ['/v1/trading-accounts/0x1/coin-pools/fills', 'trading'],
+    ['/v1/world/items/97937/variants', 'world'],
   ])('puts %s in %s', (path, group) => {
     expect(gatewayPath('voidwire', path)).toBe(`/${group}${path}`)
+  })
+
+  it.each([
+    '/v1/leaderboard',
+    '/v1/leaderboard/hubs',
+    '/v1/players',
+    '/v1/hubs/0x1/top-items',
+    '/v1/pools',
+    '/v1/pools/0x1/fee',
+    '/v1/coin-pools/discovery',
+    '/v1/coin-pools/0x1/metadata',
+    '/v1/trading-accounts/0x1/coin-pools/trades',
+    '/v1/world/items/97937/variants',
+  ])('refuses Voidwire-only %s on the Trinary Exchange gateway', (path) => {
+    expect(() => gatewayPath('triex', path)).toThrow(
+      expect.objectContaining({ code: TriexError.NotOnGateway }),
+    )
+  })
+
+  it('keeps the routes both gateways serve on Trinary Exchange', () => {
+    for (const path of [
+      '/v1/search',
+      '/v1/pools/0x1/metadata',
+      '/v1/pools/resolve',
+      '/v1/trading-accounts/0x1/fills',
+      '/v1/players/0x1/orgs',
+      '/v1/world/items/97937',
+    ]) {
+      expect(gatewayPath('triex', path)).toBe(path)
+    }
   })
 
   it('throws for a path in no known group rather than guessing', () => {

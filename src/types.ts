@@ -7,6 +7,23 @@ import type { z } from 'zod'
 import type { OwnedTradingAccountCap } from './onchain'
 import type { TradingAccountCapKind } from './transactions'
 import type {
+  CharacterSummarySchema,
+  HubLeaderboardEntrySchema,
+  HubLeaderboardPageSchema,
+  HubTopItemSchema,
+  ItemVariantsPageSchema,
+  LeaderboardEntrySchema,
+  LeaderboardItemSchema,
+  LeaderboardPageSchema,
+  LeaderboardQuoteSchema,
+  PlayerPageSchema,
+  PlayerSchema,
+  PoolFeeSchema,
+  PoolSummaryPageSchema,
+  PoolSummarySchema,
+  SearchResultsSchema,
+} from './schemas'
+import type {
   AssemblyEnrichedSchema,
   AssemblyOwnerSchema,
   AssetBalanceSchema,
@@ -252,6 +269,41 @@ export interface TriexClientConfig {
   network?: TriexNetwork
   /** Per-field overrides of the network's baked-in package IDs. */
   packageIds?: Partial<PackageIds>
+  /**
+   * The trading account this client operates, as its OWNER — typically a
+   * shared account made with `account.createShared()`. Omitted, the client
+   * finds the address's wallet-owned account on-chain (and creates one on
+   * the first deposit or order). A shared account is never picked up
+   * implicitly, so name it here to deposit into, withdraw from, trade or
+   * revoke caps on it.
+   */
+  tradingAccountId?: string
+  /**
+   * Trade someone else's SHARED trading account with a TradeCap held by this
+   * client's `address` (an agent's wallet). Orders, cancels, modifies and
+   * claims build `generate_proof_as_trader` proofs; withdrawals, cap minting
+   * and revocation, registration and item deposits are refused with
+   * `TraderNotPermitted` before anything is built. See {@link TraderConfig}.
+   */
+  trader?: TraderConfig
+}
+
+/**
+ * Trader mode: this client's `address` holds a TradeCap (and optionally a
+ * DepositCap) on a shared trading account someone else owns.
+ */
+export interface TraderConfig {
+  /** The shared trading account the caps are for. */
+  tradingAccountId: string
+  /** TradeCap object id, owned by the client's `address`. */
+  tradeCapId: string
+  /**
+   * DepositCap object id, owned by the client's `address`. With it, a bid the
+   * account cannot cover is topped up from THIS wallet via `deposit_with_cap`
+   * (coins only — items cannot be deposited by a trader). Without it, such an
+   * order fails with `InsufficientBalance` before anything is built.
+   */
+  depositCapId?: string
 }
 
 export interface ReadOnlyClientConfig {
@@ -796,6 +848,34 @@ export interface RevokeCapParams {
   capId: string
 }
 
+export interface CreateSharedAccountParams {
+  /**
+   * Address that receives the TradeCap — the agent's wallet. It can then
+   * place, modify and cancel orders and claim settled proceeds on the new
+   * account, but never withdraw.
+   */
+  trader: string
+  /**
+   * Also mint a DepositCap for `trader`, so it can top the account up from
+   * its own wallet. Default false: only the owner funds the account.
+   */
+  depositCap?: boolean
+  /**
+   * CRED (base units) to deposit from the owner's wallet in the same
+   * transaction. What the account holds is what the agent can lose.
+   */
+  initialDeposit?: bigint
+}
+
+export interface CreateSharedAccountResult extends TxResult {
+  /** The new shared account's id (null when the executor surfaced no objects). */
+  tradingAccountId: string | null
+  /** The TradeCap sent to `trader`. */
+  tradeCapId: string | null
+  /** The DepositCap sent to `trader`, when one was requested. */
+  depositCapId: string | null
+}
+
 /** Capabilities around one address's trading account. */
 export interface TradingAccountCaps {
   /** The address's own trading account, if any. */
@@ -820,4 +900,81 @@ export interface CreatePoolResult extends TxResult {
 export interface ClaimOperatorShareParams {
   /** Item pools to settle the hub operator's fee share for (batched in one PTB). */
   poolIds: string[]
+}
+
+// ─── Voidwire-only reads: explore, hub top items, pools, players, variants ───
+//
+// Served by Voidwire (the default gateway) only; on `gateway: 'triex'` these
+// reads throw `NotOnGateway` (except `explore.search`, which both serve).
+
+export type LeaderboardItem = z.output<typeof LeaderboardItemSchema>
+export type LeaderboardQuote = z.output<typeof LeaderboardQuoteSchema>
+export type LeaderboardEntry = z.output<typeof LeaderboardEntrySchema>
+export type LeaderboardPage = z.output<typeof LeaderboardPageSchema>
+export type HubLeaderboardEntry = z.output<typeof HubLeaderboardEntrySchema>
+export type HubLeaderboardPage = z.output<typeof HubLeaderboardPageSchema>
+export type CharacterSummary = z.output<typeof CharacterSummarySchema>
+export type SearchResults = z.output<typeof SearchResultsSchema>
+export type HubTopItem = z.output<typeof HubTopItemSchema>
+export type PoolSummary = z.output<typeof PoolSummarySchema>
+export type PoolSummaryPage = z.output<typeof PoolSummaryPageSchema>
+export type PoolFee = z.output<typeof PoolFeeSchema>
+export type Player = z.output<typeof PlayerSchema>
+export type PlayerPage = z.output<typeof PlayerPageSchema>
+export type ItemVariantsPage = z.output<typeof ItemVariantsPageSchema>
+
+/** Cursor paging: pass a page's `nextCursor` back as `cursor`. */
+export interface CursorPageParams {
+  cursor?: string
+  limit?: number
+}
+
+/** The player leaderboard: global, or one organization's members. */
+export interface LeaderboardParams extends CursorPageParams {
+  /** Rank this organization's members (any unit id resolves to its root). */
+  orgId?: string
+}
+
+/** `/v1/search`: which groups to return and how many of each. */
+export interface SearchParams {
+  /** Include characters (default true). */
+  characters?: boolean
+  /** Include organization units (default true). */
+  orgs?: boolean
+  /** Results per group (default 8, max 50). */
+  limit?: number
+  /** Resolve each organization's `imageUrl` / `description` (costs a lookup). */
+  enrichOrgs?: boolean
+}
+
+/** Most-traded items at a hub. */
+export interface HubTopItemsParams {
+  /** Look-back window in days (1–90, default 7). */
+  days?: number
+  /** Items to return (1–50, default 10). */
+  limit?: number
+}
+
+/** Every pool, oldest first. */
+export interface PoolsParams extends CursorPageParams, MinCheckpoint {
+  /** Only coin pools or only item pools. Ignored with a `cursor`. */
+  kind?: 'coin' | 'item'
+}
+
+/** A pool's fees, optionally as one trading account pays them. */
+export interface PoolFeeParams extends MinCheckpoint {
+  /** Answer with this account's tier, turnover and schedules. */
+  tradingAccountId?: string
+}
+
+/** One item type's keys in storage, ranked. */
+export interface ItemVariantsParams extends MinCheckpoint {
+  /** `supply` (default) or `storage_units`. */
+  sort?: 'supply' | 'storage_units'
+  /** Keys per page (default 50, max 200). */
+  limit?: number
+  /** A page's `nextCursor`: the keys ranked below it. */
+  before?: string
+  /** A page's `prevCursor`: the keys ranked above it. */
+  after?: string
 }

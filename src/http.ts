@@ -1,3 +1,4 @@
+import { clientIdentityHeaders } from './clientIdentity'
 import { TriexClientError, TriexError } from './errors'
 import { DEFAULT_GATEWAY, gatewayPath, type TriexGateway } from './gateways'
 
@@ -103,7 +104,11 @@ async function indexerGetOnce<T>(
     }
   }
   const res = await fetch(url, {
-    headers: { 'x-api-key': apiKey, accept: 'application/json' },
+    headers: {
+      'x-api-key': apiKey,
+      accept: 'application/json',
+      ...clientIdentityHeaders(),
+    },
   })
   if (!res.ok) {
     // Surface the API's own message when it sent one (NestJS-style bodies).

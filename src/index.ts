@@ -11,6 +11,7 @@ export type {
   WorldApi,
 } from './TriexClient'
 export { ReadOnlyClient } from './ReadOnlyClient'
+export { setClientName, getClientName } from './clientIdentity'
 export { OrgsApi } from './armature/OrgsApi'
 export { OrgHandle } from './armature/OrgClient'
 export type { OrgHandleDeps, RunOutcome } from './armature/OrgClient'
@@ -128,6 +129,68 @@ export {
   iterateTrades,
 } from './paging'
 export type { IterateOptions } from './paging'
+
+// ─── Voidwire reads: explore, hub top items, pools, players, coin pools ──────
+export { ExploreApi } from './explore'
+export {
+  iterateCoinFills,
+  iterateCoinMarketOrders,
+  iterateCoinMarkets,
+  iterateCoinRecentTrades,
+  iterateCoinTrades,
+  iterateHubLeaderboard,
+  iterateLeaderboard,
+  iteratePlayers,
+  iteratePools,
+} from './paging'
+export type {
+  CharacterSummary,
+  CursorPageParams,
+  HubLeaderboardEntry,
+  HubLeaderboardPage,
+  HubTopItem,
+  HubTopItemsParams,
+  ItemVariantsPage,
+  ItemVariantsParams,
+  LeaderboardEntry,
+  LeaderboardItem,
+  LeaderboardPage,
+  LeaderboardParams,
+  LeaderboardQuote,
+  Player,
+  PlayerPage,
+  PoolFee,
+  PoolFeeParams,
+  PoolSummary,
+  PoolSummaryPage,
+  PoolsParams,
+  SearchParams,
+  SearchResults,
+} from './types'
+export type {
+  CoinAccountOrder,
+  CoinAccountOrderPage,
+  CoinAccountOrdersParams,
+  CoinAccountTrade,
+  CoinAccountTradePage,
+  CoinFillsParams,
+  CoinHistoryParams,
+  CoinIndexedOrder,
+  CoinIndexedOrderbook,
+  CoinMarketOrder,
+  CoinMarketOrderPage,
+  CoinMarketOrdersParams,
+  CoinMarketsParams,
+  CoinOrderDetail,
+  CoinOrderLookupParams,
+  CoinPoolMarket,
+  CoinPoolMarketPage,
+  CoinPoolMetadata,
+  CoinRecentTrade,
+  CoinRecentTradePage,
+  CoinRecentTradesParams,
+  CoinTradesParams,
+} from './coins/types'
 export { untilIndexed } from './wait'
 export { transactionCheckpoint } from './checkpoint'
 export {
@@ -236,6 +299,9 @@ export type {
   MintCapParams,
   MintCapResult,
   RevokeCapParams,
+  CreateSharedAccountParams,
+  CreateSharedAccountResult,
+  TraderConfig,
   TradingAccountCaps,
   CreatePoolParams,
   CreatePoolResult,
@@ -578,6 +644,20 @@ export {
 } from './armature/vault'
 export type { OuVaultInfo } from './armature/vault'
 export type { OrgSweepSkip } from './armature/OrgClient'
+export {
+  AGENT_SEAT_LOCKED_TYPES,
+  agentSeatEnvelopeGaps,
+  agentSeatTradingActions,
+  agentSeatTradingTypes,
+  OrgAgentSeatApi,
+} from './armature/agentSeat'
+export type {
+  AgentSeatConfigureParams,
+  AgentSeatLimits,
+  AgentSeatStatus,
+  AgentSeatTradingSlot,
+  AgentSeatTradingType,
+} from './armature/agentSeat'
 
 // ─── Hauling agreements ──────────────────────────────────────────────────────
 export {

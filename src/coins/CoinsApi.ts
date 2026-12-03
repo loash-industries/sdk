@@ -11,13 +11,13 @@ import { GTC_EXPIRE } from '../money'
 import { getWalletCurrencyBalance } from '../onchain'
 import type { IndexerClient } from '../queries'
 import {
-  generateProofAsOwner,
   withdrawAllCoin,
   withdrawCoin,
   depositCoin,
+  depositCoinWithCap,
 } from '../transactions'
 import type { TriexClient } from '../TriexClient'
-import type { PackageIds, TxResult } from '../types'
+import type { FillsPage, PackageIds, TxResult } from '../types'
 import { depositCoinDeficit, prepareCoinInput } from './funding'
 import {
   COIN_MAX_FILLS,
@@ -58,6 +58,18 @@ import {
 } from './transactions'
 import type {
   CoinAccountParams,
+  CoinAccountTradePage,
+  CoinFillsParams,
+  CoinMarketOrderPage,
+  CoinMarketOrdersParams,
+  CoinMarketsParams,
+  CoinOrderDetail,
+  CoinOrderLookupParams,
+  CoinPoolMarketPage,
+  CoinPoolMetadata,
+  CoinRecentTradePage,
+  CoinRecentTradesParams,
+  CoinTradesParams,
   CoinBalances,
   CoinBalancesParams,
   CoinCancelOrderParams,
@@ -95,7 +107,7 @@ export const DEFAULT_SWAP_SLIPPAGE_BPS = 50
 export interface CoinsReadDeps {
   indexer: IndexerClient
   ids: PackageIds
-  /** Fullnode client — every coin read except `list()` needs one. */
+  /** Fullnode client — the on-chain coin reads need one; the indexed ones do not. */
   suiClient?: ClientWithCoreApi
   /** Resolve the caller address; throws `AddressRequired` when unset. */
   requireAddress: (override?: string) => string
@@ -107,9 +119,15 @@ export interface CoinsReadDeps {
 
 /**
  * Coin (currency-pair) market reads — shared by `TriexClient.coins` and
- * `ReadOnlyClient.coins`. `list()` is an indexer read; everything else reads
- * the chain through the fullnode (the coin-pool indexer routes are not on the
- * public gateway), so `ReadOnlyClient` needs a `suiClient` for those.
+ * `ReadOnlyClient.coins`. Two sources:
+ *
+ * - **Indexer** (no fullnode): `list()`, and the Voidwire-only coin-pool
+ *   reads — `markets()`, `marketOrders()`, `recentTrades()`,
+ *   `poolMetadata()`, `order()`, `fills()`, `trades()`. History and
+ *   market-wide views the chain cannot answer cheaply. On `gateway: 'triex'`
+ *   they throw `NotOnGateway`.
+ * - **Fullnode** (head-current): books, an account's orders and state, fees
+ *   and quotes. `ReadOnlyClient` needs a `suiClient` for these.
  *
  * Pools are addressed by a {@link CoinPoolSelector}: a `poolId`, or a
  * `baseCoinType` (+ `quoteCoinType`, default CRED). Resolutions are cached
@@ -385,6 +403,93 @@ export class CoinsReadApi {
     return { coinType, wallet, tradingAccount, tradingAccountId }
   }
 
+  // ─── Indexed reads (Voidwire only; no fullnode needed) ─────────────────────
+
+  /**
+   * Every coin market with book depth, best bid/ask (raw, 1e9-scaled),
+   * resting traders, entry fees and the last trade — deepest books first.
+   * 50 CU per page; `iterateCoinMarkets` walks every page.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  markets(params?: CoinMarketsParams): Promise<CoinPoolMarketPage> {
+    return this.deps.indexer.coinMarkets(params)
+  }
+
+  /**
+   * Orders resting on EVERY coin book (or one, with `poolId`), newest
+   * activity first, each with its pair and owner (trading account, wallet,
+   * character or organization name). Filter by `tradingAccountId`, `poolId`,
+   * `coinType` (either side of the pair) and `side`. 50 CU per page;
+   * `iterateCoinMarketOrders` walks every page.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  marketOrders(params?: CoinMarketOrdersParams): Promise<CoinMarketOrderPage> {
+    return this.deps.indexer.coinMarketOrders(params)
+  }
+
+  /**
+   * The coin-market tape: latest trades across every coin pool (or one),
+   * newest first. `price` / `quantity` / `feeAmount` are HUMAN-READABLE
+   * decimals; `priceRaw` / `quantityRaw` are raw. Page back with
+   * `nextCursor` as `before`, poll with `after`. 50 CU per page.
+   * @throws `NotOnGateway` on `gateway: 'triex'`.
+   */
+  recentTrades(params?: CoinRecentTradesParams): Promise<CoinRecentTradePage> {
+    return this.deps.indexer.coinRecentTrades(params)
+  }
+
+  /**
+   * A coin pool's indexed metadata: pair (types, symbols, names, decimals),
+   * lot/tick/min size, entry taker/maker fees and the `priceScaling` divisor.
+   * Live fees for sizing an order are `tradeParams()` (on-chain). 20 CU.
+   * @throws `PoolNotFound`; `NotOnGateway` on `gateway: 'triex'`.
+   */
+  poolMetadata(poolId: string): Promise<CoinPoolMetadata> {
+    return this.deps.indexer.coinPoolMetadata(poolId)
+  }
+
+  /**
+   * One coin order, whatever became of it — `open`, `filled` or `cancelled`
+   * — with quantities, owner, pair and fill history. Answers for orders
+   * that have left the book, which `openOrders()` cannot. 30 CU.
+   * @throws `OrderNotFound`; `ValidationFailed` for a non-u128 order id;
+   *   `NotOnGateway` on `gateway: 'triex'`.
+   */
+  order(params: CoinOrderLookupParams): Promise<CoinOrderDetail> {
+    return this.deps.indexer.coinPoolOrder(params)
+  }
+
+  /**
+   * A trading account's coin-market fills, newest first, from its side (its
+   * order, role and fee). `TriexClient` defaults to the player's account;
+   * empty when it has none. Page back with `nextCursor` as `before`
+   * (`iterateCoinFills`). 30 CU per page.
+   * @throws `AddressRequired` (no account to default to);
+   *   `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async fills(params?: CoinFillsParams): Promise<FillsPage> {
+    const { tradingAccountId, ...rest } = params ?? {}
+    const accountId = await this.accountIdFor(tradingAccountId)
+    if (!accountId) return { fills: [], nextCursor: null }
+    return this.deps.indexer.coinFills(accountId, rest)
+  }
+
+  /**
+   * A trading account's coin-market trades, newest first, with its side,
+   * role and the pair. Filter by `side` (role) and `baseCoinType`.
+   * `TriexClient` defaults to the player's account; empty when it has none.
+   * Page back with `nextCursor` as `before` (`iterateCoinTrades`). 30 CU per
+   * page.
+   * @throws `AddressRequired` (no account to default to);
+   *   `NotOnGateway` on `gateway: 'triex'`.
+   */
+  async trades(params?: CoinTradesParams): Promise<CoinAccountTradePage> {
+    const { tradingAccountId, ...rest } = params ?? {}
+    const accountId = await this.accountIdFor(tradingAccountId)
+    if (!accountId) return { trades: [], nextCursor: null }
+    return this.deps.indexer.coinTrades(accountId, rest)
+  }
+
   // ─── internals ─────────────────────────────────────────────────────────────
 
   /** @internal */
@@ -443,8 +548,10 @@ export class CoinsApi extends CoinsReadApi {
 
   /**
    * Deposit any coin from the wallet into the trading account (created in
-   * the same PTB when missing). SUI is split from the gas coin.
-   * @throws `ValidationFailed` (non-positive amount); `AddressRequired` |
+   * the same PTB when missing). SUI is split from the gas coin. In trader
+   * mode it needs `trader.depositCapId` (`deposit_with_cap`).
+   * @throws `ValidationFailed` (non-positive amount); `TraderNotPermitted`
+   *   in trader mode without a DepositCap; `AddressRequired` |
    *   `ExecutorRequired`; `InsufficientBalance`; `TransactionFailed`.
    */
   async deposit(params: CoinDepositParams): Promise<TxResult> {
@@ -456,6 +563,10 @@ export class CoinsApi extends CoinsReadApi {
     }
     const owner = this.c.requireAddress()
     this.c.requireExecutor()
+    const trader = this.c.traderConfig()
+    if (trader && !trader.depositCapId) {
+      this.c.refuseInTraderMode('Depositing without a DepositCap')
+    }
     const coinType = normalizeType(params.coinType)
     const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
     const coin = await prepareCoinInput(
@@ -465,16 +576,28 @@ export class CoinsApi extends CoinsReadApi {
       coinType,
       params.amount,
     )
-    depositCoin(tx, this.c.ids, bm, coin, coinType)
+    if (trader?.depositCapId) {
+      depositCoinWithCap(
+        tx,
+        this.c.ids,
+        bm,
+        tx.object(trader.depositCapId),
+        coin,
+        coinType,
+      )
+    } else {
+      depositCoin(tx, this.c.ids, bm, coin, coinType)
+    }
     return this.c.finishBmTx(tx, bm, existingBmId, owner)
   }
 
   /**
    * Withdraw any coin from the trading account to the wallet (default: all).
-   * @throws `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
+   * @throws `TraderNotPermitted` in trader mode; `AddressRequired` | `ExecutorRequired`; `TradingAccountNotFound`;
    *   `TransactionFailed` (e.g. amount above the balance).
    */
   async withdraw(params: CoinWithdrawParams): Promise<TxResult> {
+    this.c.refuseInTraderMode('Withdrawing')
     const owner = this.c.requireAddress()
     const accountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -520,18 +643,12 @@ export class CoinsApi extends CoinsReadApi {
       )
     }
 
-    const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
-    await depositCoinDeficit(
-      this.c.suiClient,
-      tx,
-      this.c.ids,
-      bm,
-      existingBmId,
+    const { tx, bm, existingBmId } = await this.fundingTx(
       owner,
       isBid ? pool.quoteCoinType : pool.baseCoinType,
       isBid ? (quoteDeposit as bigint) : params.quantity,
     )
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeCoinLimitOrder(tx, this.c.ids, {
       ...pool,
       account: bm,
@@ -590,18 +707,12 @@ export class CoinsApi extends CoinsReadApi {
       }
     }
 
-    const { tx, bm, existingBmId } = await this.c.beginBmTx(owner)
-    await depositCoinDeficit(
-      this.c.suiClient,
-      tx,
-      this.c.ids,
-      bm,
-      existingBmId,
+    const { tx, bm, existingBmId } = await this.fundingTx(
       owner,
       isBid ? pool.quoteCoinType : pool.baseCoinType,
       target,
     )
-    const proof = generateProofAsOwner(tx, this.c.ids, bm)[0]
+    const proof = this.c.tradeProof(tx, bm)
     placeCoinMarketOrder(tx, this.c.ids, {
       ...pool,
       account: bm,
@@ -753,6 +864,9 @@ export class CoinsApi extends CoinsReadApi {
         'Pass at least one pool to claim from.',
       )
     }
+    if (params.withdrawCoinTypes?.length) {
+      this.c.refuseInTraderMode('Sweeping claimed coins to the wallet')
+    }
     const owner = this.c.requireAddress()
     const accountId = await this.c.requireTradingAccountId(owner)
     const executor = this.c.requireExecutor()
@@ -762,7 +876,7 @@ export class CoinsApi extends CoinsReadApi {
 
     const tx = new Transaction()
     const account = tx.object(accountId)
-    const proof = generateProofAsOwner(tx, this.c.ids, account)[0]
+    const proof = this.c.tradeProof(tx, account)
     for (const pool of pools) {
       withdrawSettledCoinAmounts(tx, this.c.ids, { ...pool, account, proof })
       // Fold the pool's maker-fee credits into the account's fee tier.
@@ -822,6 +936,39 @@ export class CoinsApi extends CoinsReadApi {
 
   // ─── internals ─────────────────────────────────────────────────────────────
 
+  /**
+   * Start an order PTB with the account holding at least `target` of
+   * `coinType`: the deficit comes from the wallet (owner), or — in trader
+   * mode — from `deposit_with_cap` when a DepositCap is configured, else an
+   * `InsufficientBalance` error.
+   */
+  private async fundingTx(
+    owner: string,
+    coinType: string,
+    target: bigint,
+  ): Promise<{
+    tx: Transaction
+    bm: TransactionObjectArgument
+    existingBmId: string | null
+  }> {
+    const begun = await this.c.beginBmTx(owner)
+    if (this.c.traderConfig()) {
+      await this.c.fundTraderDeficit(begun.tx, begun.bm, coinType, target)
+    } else {
+      await depositCoinDeficit(
+        this.c.suiClient,
+        begun.tx,
+        this.c.ids,
+        begun.bm,
+        begun.existingBmId,
+        owner,
+        coinType,
+        target,
+      )
+    }
+    return begun
+  }
+
   /** Cancels/modifies/claims need an EXISTING account and a resolved pool. */
   private async withAccountTx(
     selector: CoinPoolSelector,
@@ -838,7 +985,7 @@ export class CoinsApi extends CoinsReadApi {
     const pool = await this.resolvePool(selector)
     const tx = new Transaction()
     const account = tx.object(accountId)
-    const proof = generateProofAsOwner(tx, this.c.ids, account)[0]
+    const proof = this.c.tradeProof(tx, account)
     build(tx, pool, account, proof)
     return toTxResult(await executeAndNormalize(executor, tx))
   }

@@ -1,19 +1,21 @@
-import { POOL_CREATION_FEE } from '@trinaryex/sdk'
+import { POOL_CREATION_FEE, TriexClientError, TriexError } from '@trinaryex/sdk'
 import { z } from 'zod'
 import { NothingToPrepare, captureTransaction } from '../capture.js'
 import { toPrepared } from '../prepare.js'
 import type { PreparedIntent, WorstCaseSpend } from '../prepare.js'
-import type { RequestContext } from '../context.js'
+import type { AccountTarget, RequestContext } from '../context.js'
 import { ok } from '../result.js'
 import type { ToolResponse } from '../result.js'
 import {
   big,
   bigOpt,
   hubAssetShape,
+  accountTargetShape,
   objectId,
   orderSide,
   senderShape,
   suiAddress,
+  traderShape,
   u128,
   u64,
 } from '../schemas.js'
@@ -55,6 +57,61 @@ export const spend = (
   kind: WorstCaseSpend['kind'] = 'currency',
 ): WorstCaseSpend => ({ asset, amount, kind })
 
+/** Parity waivers for the account-targeting inputs (`accountTargetShape`). */
+export const ACCOUNT_TARGET_SYNTHETIC: Record<string, string> = {
+  tradingAccountId:
+    'Becomes the client config `tradingAccountId` (operate a shared account as its owner); the SDK takes it per client, not per call.',
+}
+
+/** Parity waivers for the trader-mode inputs (`traderShape`). */
+export const TRADER_SYNTHETIC: Record<string, string> = {
+  ...ACCOUNT_TARGET_SYNTHETIC,
+  tradeCapId:
+    'Becomes the client config `trader.tradeCapId` (trade a shared account by TradeCap); per client in the SDK.',
+  depositCapId:
+    'Becomes the client config `trader.depositCapId`; per client in the SDK.',
+}
+
+/**
+ * The account a write client should operate, from `accountTargetShape` /
+ * `traderShape` inputs: the sender's own wallet-owned account (undefined), a
+ * shared account it owns, or a shared account it trades by TradeCap.
+ */
+export function accountTarget(
+  args: Record<string, unknown>,
+): AccountTarget | undefined {
+  const tradingAccountId = args.tradingAccountId as string | undefined
+  const tradeCapId = args.tradeCapId as string | undefined
+  const depositCapId = args.depositCapId as string | undefined
+  if (tradeCapId || depositCapId) {
+    if (!tradingAccountId || !tradeCapId) {
+      throw new TriexClientError(
+        TriexError.ValidationFailed,
+        'Trader mode needs tradingAccountId and tradeCapId (depositCapId is optional).',
+      )
+    }
+    return {
+      trader: {
+        tradingAccountId,
+        tradeCapId,
+        ...(depositCapId ? { depositCapId } : {}),
+      },
+    }
+  }
+  return tradingAccountId ? { tradingAccountId } : undefined
+}
+
+/** The account-targeting inputs given, echoed into `intent.params`. */
+export function targetParams(
+  args: Record<string, unknown>,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const key of ['tradingAccountId', 'tradeCapId', 'depositCapId']) {
+    if (typeof args[key] === 'string') out[key] = args[key] as string
+  }
+  return out
+}
+
 export const PREPARE_SUFFIX =
   ' Returns unsigned transaction bytes — this server never signs or submits. Verify the returned intent against the bytes, then sponsor, sign and submit with your own key.'
 
@@ -94,15 +151,61 @@ export const prepareTools: ToolDef[] = [
       ),
   },
   {
+    name: 'prepare_account_create_shared',
+    title: 'Prepare: shared trading account for an agent',
+    description:
+      'Build the owner side of delegating trading to an agent: a NEW shared trading account owned by the sender, a TradeCap for `trader` (and a DepositCap if asked), funded with initialDeposit CRED and registered. The TradeCap cannot withdraw, but the agent can lose what the account holds. The new ids are in the executed transaction’s created objects.' +
+      PREPARE_SUFFIX,
+    kind: 'prepare',
+    sdkPath: 'account.createShared',
+    inputShape: {
+      ...senderShape,
+      trader: suiAddress.describe('The agent’s address.'),
+      depositCap: z
+        .boolean()
+        .optional()
+        .describe('Also give the agent a DepositCap. Default false.'),
+      initialDeposit: u64
+        .optional()
+        .describe('CRED base units to deposit from your wallet.'),
+    },
+    handler: (ctx, args) =>
+      prepared(
+        ctx,
+        args.sender,
+        {
+          action: 'account_create_shared',
+          params: {
+            trader: args.trader,
+            depositCap: args.depositCap ?? false,
+            initialDeposit: args.initialDeposit ?? '0',
+          },
+          ...(args.initialDeposit
+            ? { worstCaseSpend: spend('CRED', args.initialDeposit) }
+            : {}),
+        },
+        () =>
+          ctx.writeClient(args.sender).account.createShared({
+            trader: args.trader,
+            ...(args.depositCap ? { depositCap: true } : {}),
+            ...(args.initialDeposit
+              ? { initialDeposit: big(args.initialDeposit) }
+              : {}),
+          }),
+      ),
+  },
+  {
     name: 'prepare_mint_account_cap',
     title: 'Prepare: mint trading account capability',
     description:
-      'Build a mint of a capability on the sender’s trading account, transferred to recipient (default: the sender). "trade" yields trade proofs, "deposit" / "withdraw" move funds in / out. Caps matter for accounts owned by an object or shared; a wallet-owned account can only be used in transactions its owner signs, so a cap does NOT let another wallet trade it. Revoke with prepare_revoke_account_cap; list with account_caps.' +
+      'Build a mint of a capability on the sender’s trading account, transferred to recipient (default: the sender). "trade" yields trade proofs, "deposit" / "withdraw" move funds in / out. Caps matter for accounts owned by an object or shared; a wallet-owned account can only be used in transactions its owner signs, so a cap does NOT let another wallet trade it — use prepare_account_create_shared for that. Revoke with prepare_revoke_account_cap; list with account_caps.' +
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.mintCap',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       kind: z
         .enum(['trade', 'deposit', 'withdraw'])
         .describe('Which capability to mint.'),
@@ -116,10 +219,14 @@ export const prepareTools: ToolDef[] = [
         args.sender,
         {
           action: 'mint_account_cap',
-          params: { kind: args.kind, recipient: args.recipient ?? args.sender },
+          params: {
+            ...targetParams(args),
+            kind: args.kind,
+            recipient: args.recipient ?? args.sender,
+          },
         },
         () =>
-          ctx.writeClient(args.sender).account.mintCap({
+          ctx.writeClient(args.sender, accountTarget(args)).account.mintCap({
             kind: args.kind,
             ...(args.recipient ? { recipient: args.recipient } : {}),
           }),
@@ -133,17 +240,24 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.revokeCap',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       capId: objectId.describe('Cap object id on the account’s allow-list.'),
     },
     handler: (ctx, args) =>
       prepared(
         ctx,
         args.sender,
-        { action: 'revoke_account_cap', params: { capId: args.capId } },
+        {
+          action: 'revoke_account_cap',
+          params: { ...targetParams(args), capId: args.capId },
+        },
         () =>
-          ctx.writeClient(args.sender).account.revokeCap({ capId: args.capId }),
+          ctx
+            .writeClient(args.sender, accountTarget(args))
+            .account.revokeCap({ capId: args.capId }),
       ),
   },
   {
@@ -154,8 +268,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.depositCurrency',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       amount: u64.describe('CRED in base units (6 decimals).'),
     },
     handler: (ctx, args) =>
@@ -164,12 +280,12 @@ export const prepareTools: ToolDef[] = [
         args.sender,
         {
           action: 'deposit_currency',
-          params: { amount: args.amount },
+          params: { ...targetParams(args), amount: args.amount },
           worstCaseSpend: spend('CRED', args.amount),
         },
         () =>
           ctx
-            .writeClient(args.sender)
+            .writeClient(args.sender, accountTarget(args))
             .account.depositCurrency({ amount: big(args.amount) }),
       ),
   },
@@ -181,8 +297,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.depositItems',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       storageUnitId: objectId,
       items: z
         .array(z.object({ assetId: z.string(), amount: u64 }))
@@ -195,16 +313,24 @@ export const prepareTools: ToolDef[] = [
         args.sender,
         {
           action: 'deposit_items',
-          params: { storageUnitId: args.storageUnitId, items: args.items },
+          params: {
+            ...targetParams(args),
+            storageUnitId: args.storageUnitId,
+            items: args.items,
+          },
         },
         () =>
-          ctx.writeClient(args.sender).account.depositItems({
-            storageUnitId: args.storageUnitId,
-            items: args.items.map((i: { assetId: string; amount: string }) => ({
-              assetId: i.assetId,
-              amount: big(i.amount),
-            })),
-          }),
+          ctx
+            .writeClient(args.sender, accountTarget(args))
+            .account.depositItems({
+              storageUnitId: args.storageUnitId,
+              items: args.items.map(
+                (i: { assetId: string; amount: string }) => ({
+                  assetId: i.assetId,
+                  amount: big(i.amount),
+                }),
+              ),
+            }),
       ),
   },
   {
@@ -215,18 +341,26 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.withdrawCurrency',
-    inputShape: { ...senderShape, amount: u64.optional() },
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
+    inputShape: {
+      ...senderShape,
+      ...accountTargetShape,
+      amount: u64.optional(),
+    },
     handler: (ctx, args) =>
       prepared(
         ctx,
         args.sender,
         {
           action: 'withdraw_currency',
-          params: { amount: args.amount ?? 'full balance' },
+          params: {
+            ...targetParams(args),
+            amount: args.amount ?? 'full balance',
+          },
         },
         () =>
           ctx
-            .writeClient(args.sender)
+            .writeClient(args.sender, accountTarget(args))
             .account.withdrawCurrency({ amount: bigOpt(args.amount) }),
       ),
   },
@@ -238,8 +372,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.withdrawItems',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       storageUnitId: objectId,
       items: z.array(z.object({ assetId: z.string() })).min(1),
       characterId: objectId.optional(),
@@ -250,14 +386,20 @@ export const prepareTools: ToolDef[] = [
         args.sender,
         {
           action: 'withdraw_items',
-          params: { storageUnitId: args.storageUnitId, items: args.items },
-        },
-        () =>
-          ctx.writeClient(args.sender).account.withdrawItems({
+          params: {
+            ...targetParams(args),
             storageUnitId: args.storageUnitId,
             items: args.items,
-            ...(args.characterId ? { characterId: args.characterId } : {}),
-          }),
+          },
+        },
+        () =>
+          ctx
+            .writeClient(args.sender, accountTarget(args))
+            .account.withdrawItems({
+              storageUnitId: args.storageUnitId,
+              items: args.items,
+              ...(args.characterId ? { characterId: args.characterId } : {}),
+            }),
       ),
   },
   {
@@ -268,18 +410,23 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'account.claimSettled',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       poolIds: z.array(objectId).optional(),
     },
     handler: (ctx, args) =>
       prepared(
         ctx,
         args.sender,
-        { action: 'claim_settled', params: { poolIds: args.poolIds ?? 'all' } },
+        {
+          action: 'claim_settled',
+          params: { ...targetParams(args), poolIds: args.poolIds ?? 'all' },
+        },
         () =>
           ctx
-            .writeClient(args.sender)
+            .writeClient(args.sender, accountTarget(args))
             .account.claimSettled(
               args.poolIds ? { poolIds: args.poolIds } : undefined,
             ),
@@ -293,8 +440,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.limit',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...hubAssetShape,
       side: orderSide,
       price: u64.describe('CRED base units per item.'),
@@ -323,6 +472,7 @@ export const prepareTools: ToolDef[] = [
         {
           action: 'limit_order',
           params: {
+            ...targetParams(args),
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             side: args.side,
@@ -343,7 +493,7 @@ export const prepareTools: ToolDef[] = [
               }),
         },
         () =>
-          ctx.writeClient(args.sender).orders.limit({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.limit({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             side: args.side,
@@ -370,8 +520,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.market',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...hubAssetShape,
       side: orderSide,
       quantity: u64,
@@ -387,6 +539,7 @@ export const prepareTools: ToolDef[] = [
         {
           action: 'market_order',
           params: {
+            ...targetParams(args),
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             side: args.side,
@@ -399,7 +552,7 @@ export const prepareTools: ToolDef[] = [
             : { worstCaseSpend: spend(args.assetId, args.quantity, 'item') }),
         },
         () =>
-          ctx.writeClient(args.sender).orders.market({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.market({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             side: args.side,
@@ -417,14 +570,23 @@ export const prepareTools: ToolDef[] = [
     description: 'Build a cancellation of one resting order.' + PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.cancel',
-    inputShape: { ...senderShape, ...hubAssetShape, orderId: orderIdSchema },
+    syntheticParams: TRADER_SYNTHETIC,
+    inputShape: {
+      ...senderShape,
+      ...traderShape,
+      ...hubAssetShape,
+      orderId: orderIdSchema,
+    },
     handler: (ctx, args) =>
       prepared(
         ctx,
         args.sender,
-        { action: 'cancel_order', params: { orderId: args.orderId } },
+        {
+          action: 'cancel_order',
+          params: { ...targetParams(args), orderId: args.orderId },
+        },
         () =>
-          ctx.writeClient(args.sender).orders.cancel({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.cancel({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             orderId: args.orderId,
@@ -439,8 +601,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.cancelMany',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...hubAssetShape,
       orderIds: z
         .array(orderIdSchema)
@@ -454,13 +618,14 @@ export const prepareTools: ToolDef[] = [
         {
           action: 'cancel_many_orders',
           params: {
+            ...targetParams(args),
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             orderIds: args.orderIds,
           },
         },
         () =>
-          ctx.writeClient(args.sender).orders.cancelMany({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.cancelMany({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             orderIds: args.orderIds,
@@ -475,7 +640,8 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.cancelAll',
-    inputShape: { ...senderShape, ...hubAssetShape },
+    syntheticParams: TRADER_SYNTHETIC,
+    inputShape: { ...senderShape, ...traderShape, ...hubAssetShape },
     handler: (ctx, args) =>
       prepared(
         ctx,
@@ -483,12 +649,13 @@ export const prepareTools: ToolDef[] = [
         {
           action: 'cancel_all_orders',
           params: {
+            ...targetParams(args),
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
           },
         },
         () =>
-          ctx.writeClient(args.sender).orders.cancelAll({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.cancelAll({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
           }),
@@ -502,8 +669,10 @@ export const prepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'orders.modify',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...hubAssetShape,
       orderId: orderIdSchema,
       newQuantity: u64,
@@ -514,10 +683,14 @@ export const prepareTools: ToolDef[] = [
         args.sender,
         {
           action: 'modify_order',
-          params: { orderId: args.orderId, newQuantity: args.newQuantity },
+          params: {
+            ...targetParams(args),
+            orderId: args.orderId,
+            newQuantity: args.newQuantity,
+          },
         },
         () =>
-          ctx.writeClient(args.sender).orders.modify({
+          ctx.writeClient(args.sender, accountTarget(args)).orders.modify({
             storageUnitId: args.storageUnitId,
             assetId: args.assetId,
             orderId: args.orderId,

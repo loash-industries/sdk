@@ -8,15 +8,26 @@ import {
 import type { CoinPool, CoinPoolSelector, TriexClient } from '@trinaryex/sdk'
 import { z } from 'zod'
 import {
+  accountTargetShape,
   big,
   bigOpt,
   coinPoolSelectorShape,
   coinType,
   orderSide,
   senderShape,
+  traderShape,
   u64,
 } from '../schemas.js'
-import { PREPARE_SUFFIX, orderIdSchema, prepared, spend } from './prepare.js'
+import {
+  ACCOUNT_TARGET_SYNTHETIC,
+  PREPARE_SUFFIX,
+  TRADER_SYNTHETIC,
+  accountTarget,
+  orderIdSchema,
+  prepared,
+  spend,
+  targetParams,
+} from './prepare.js'
 import type { ToolDef } from './types.js'
 
 /**
@@ -96,8 +107,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.deposit',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       coinType: coinType.describe('Coin type to deposit.'),
       amount: u64.describe('Raw base units of that coin.'),
     },
@@ -108,13 +121,14 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_deposit',
           params: {
+            ...targetParams(args),
             coinType: normalizeType(args.coinType),
             amount: args.amount,
           },
           worstCaseSpend: spend(normalizeType(args.coinType), args.amount),
         },
         () =>
-          ctx.writeClient(args.sender).coins.deposit({
+          ctx.writeClient(args.sender, accountTarget(args)).coins.deposit({
             coinType: args.coinType,
             amount: big(args.amount),
           }),
@@ -128,8 +142,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.withdraw',
+    syntheticParams: ACCOUNT_TARGET_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...accountTargetShape,
       coinType: coinType.describe('Coin type to withdraw.'),
       amount: u64
         .optional()
@@ -142,12 +158,13 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_withdraw',
           params: {
+            ...targetParams(args),
             coinType: normalizeType(args.coinType),
             amount: args.amount ?? 'full balance',
           },
         },
         () =>
-          ctx.writeClient(args.sender).coins.withdraw({
+          ctx.writeClient(args.sender, accountTarget(args)).coins.withdraw({
             coinType: args.coinType,
             ...(args.amount !== undefined ? { amount: big(args.amount) } : {}),
           }),
@@ -161,8 +178,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.limit',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...coinPoolSelectorShape,
       side: orderSide,
       price: u64.describe('Raw 1e9-scaled price, in [1, 2^63−1].'),
@@ -179,7 +198,7 @@ export const coinPrepareTools: ToolDef[] = [
         ),
     },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       const isBid = args.side === 'buy'
       let quoteDeposit = bigOpt(args.quoteDeposit)
@@ -197,6 +216,7 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_limit_order',
           params: {
+            ...targetParams(args),
             ...poolParams(pool),
             side: args.side,
             price: args.price,
@@ -233,8 +253,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.market',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...coinPoolSelectorShape,
       side: orderSide,
       quantity: u64.describe('Base quantity, raw units.'),
@@ -246,7 +268,7 @@ export const coinPrepareTools: ToolDef[] = [
       selfMatchingOption,
     },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       const isBid = args.side === 'buy'
       let quoteBudget = bigOpt(args.quoteBudget)
@@ -266,6 +288,7 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_market_order',
           params: {
+            ...targetParams(args),
             ...poolParams(pool),
             side: args.side,
             quantity: args.quantity,
@@ -379,20 +402,26 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.cancel',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...coinPoolSelectorShape,
       orderId: orderIdSchema,
     },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       return prepared(
         ctx,
         args.sender,
         {
           action: 'coin_cancel_order',
-          params: { ...poolParams(pool), orderId: args.orderId },
+          params: {
+            ...targetParams(args),
+            ...poolParams(pool),
+            orderId: args.orderId,
+          },
         },
         () => client.coins.cancel({ ...pool, orderId: args.orderId }),
       )
@@ -406,8 +435,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.cancelMany',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...coinPoolSelectorShape,
       orderIds: z
         .array(orderIdSchema)
@@ -415,14 +446,18 @@ export const coinPrepareTools: ToolDef[] = [
         .describe('Order ids (u128 decimal strings), all in this pool.'),
     },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       return prepared(
         ctx,
         args.sender,
         {
           action: 'coin_cancel_many_orders',
-          params: { ...poolParams(pool), orderIds: args.orderIds },
+          params: {
+            ...targetParams(args),
+            ...poolParams(pool),
+            orderIds: args.orderIds,
+          },
         },
         () => client.coins.cancelMany({ ...pool, orderIds: args.orderIds }),
       )
@@ -436,14 +471,18 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.cancelAll',
-    inputShape: { ...senderShape, ...coinPoolSelectorShape },
+    syntheticParams: TRADER_SYNTHETIC,
+    inputShape: { ...senderShape, ...traderShape, ...coinPoolSelectorShape },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       return prepared(
         ctx,
         args.sender,
-        { action: 'coin_cancel_all_orders', params: poolParams(pool) },
+        {
+          action: 'coin_cancel_all_orders',
+          params: { ...poolParams(pool), ...targetParams(args) },
+        },
         () => client.coins.cancelAll(pool),
       )
     },
@@ -456,14 +495,16 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.modify',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       ...coinPoolSelectorShape,
       orderId: orderIdSchema,
       newQuantity: u64.describe('New total base quantity, raw units.'),
     },
     handler: async (ctx, args) => {
-      const client = ctx.writeClient(args.sender)
+      const client = ctx.writeClient(args.sender, accountTarget(args))
       const pool = await resolvePool(client, args)
       return prepared(
         ctx,
@@ -471,6 +512,7 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_modify_order',
           params: {
+            ...targetParams(args),
             ...poolParams(pool),
             orderId: args.orderId,
             newQuantity: args.newQuantity,
@@ -493,8 +535,10 @@ export const coinPrepareTools: ToolDef[] = [
       PREPARE_SUFFIX,
     kind: 'prepare',
     sdkPath: 'coins.claimSettled',
+    syntheticParams: TRADER_SYNTHETIC,
     inputShape: {
       ...senderShape,
+      ...traderShape,
       pools: z
         .array(z.object(coinPoolSelectorShape))
         .min(1)
@@ -515,12 +559,13 @@ export const coinPrepareTools: ToolDef[] = [
         {
           action: 'coin_claim_settled',
           params: {
+            ...targetParams(args),
             pools: args.pools,
             withdrawCoinTypes: args.withdrawCoinTypes ?? [],
           },
         },
         () =>
-          ctx.writeClient(args.sender).coins.claimSettled({
+          ctx.writeClient(args.sender, accountTarget(args)).coins.claimSettled({
             pools: args.pools.map(selectorOf),
             ...(args.withdrawCoinTypes
               ? { withdrawCoinTypes: args.withdrawCoinTypes }
