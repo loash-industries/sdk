@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,6 +33,19 @@ describe('workspace packages', () => {
       ['core', 'markets', 'hauling', 'armature', 'sdk', 'mcp'].map(
         (dir) => `packages/${dir}`,
       ),
+    )
+  })
+
+  // The same check the publish job runs after setting the release version:
+  // every packages/* directory released, one version, exact sibling pins.
+  it('passes the release lockstep check', () => {
+    const out = execFileSync(
+      process.execPath,
+      [join(root, 'scripts', 'check-lockstep.mjs'), rootPkg.version],
+      { encoding: 'utf8' },
+    )
+    expect(out.trim().split('\n')).toEqual(
+      rootPkg.workspaces.map((w: string) => w.slice('packages/'.length)),
     )
   })
 

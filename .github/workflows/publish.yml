@@ -57,10 +57,15 @@ jobs:
 
   # ── npm ────────────────────────────────────────────────────────────────────
   # Every workspace package, at the version `release` tagged, staged on npm
-  # through trusted publishing. Each goes live only once a maintainer approves
-  # it with 2FA (`npm stage approve <id>`). Approve them in the order listed in
-  # the job summary — dependencies first, @trinaryex/sdk then @trinaryex/mcp
-  # last — so no approved package points at one that is not installable yet.
+  # through trusted publishing, ALL AT ONE VERSION. Nothing is installable
+  # until a maintainer approves, and the packages are approved TOGETHER: one
+  # batch on npmjs.com (Staged Packages → Add to batch on each → Approve (N) →
+  # one 2FA challenge). Approving some and not others would publish a package
+  # pinned to a sibling version nobody can install.
+  #
+  # So the set is all or nothing: every package is packed and checked before
+  # any is staged, and if staging stops partway the summary says to reject
+  # what was staged rather than approve a partial set.
   #
   # Each package name needs its own trusted publisher on npmjs.com naming this
   # file (publish.yml) and environment prd, granting "npm stage publish" only.
@@ -109,7 +114,11 @@ jobs:
 
       - name: Set every package to the release version
         if: steps.version.outputs.version != ''
-        run: node scripts/set-version.mjs "${{ steps.version.outputs.version }}"
+        run: |
+          node scripts/set-version.mjs "${{ steps.version.outputs.version }}"
+          # Same version everywhere, exact sibling pins, and no package left
+          # out of the workspaces (so none can miss the release).
+          node scripts/check-lockstep.mjs "${{ steps.version.outputs.version }}"
 
       - name: Build
         if: steps.version.outputs.version != ''
@@ -121,6 +130,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          set -euo pipefail
           # npm needs the dist-tag spelled out for a prerelease (beta in 1.0.0-beta.2).
           tag=latest
           case "$VERSION" in
@@ -129,37 +139,51 @@ jobs:
           # Node 22's npm predates `npm stage`.
           npm install -g npm@^11.21.1
 
-          fence='```'
-          {
-            echo "### Staged on npm at $VERSION"
-            echo
-            echo "Nothing is installable until a maintainer approves it with 2FA, with npm 11.21 or later or on npmjs.com. Approve in this order:"
-            echo
-            echo "${fence}sh"
-          } >> "$GITHUB_STEP_SUMMARY"
+          # The release set, in dependency order: exactly the checked workspaces.
+          dirs=()
+          while IFS= read -r dir; do dirs+=("$dir"); done \
+            < <(node scripts/check-lockstep.mjs "$VERSION")
 
-          # Dependency order, the same as the root package.json workspaces.
-          for dir in core markets hauling armature sdk mcp; do
+          # Pack every package before staging any, so a packaging error stops
+          # the release before anything reaches npm.
+          for dir in "${dirs[@]}"; do
+            (cd "packages/$dir" && npm pack --dry-run --json >/dev/null)
+          done
+
+          summary() { echo "$*" >> "$GITHUB_STEP_SUMMARY"; }
+          staged=()
+          on_fail() {
+            summary "### ⚠️ Staging stopped partway at $VERSION"
+            summary ""
+            summary "**Do not approve.** Approving part of the set publishes packages pinned to siblings nobody can install. On npmjs.com → Staged Packages, reject these, fix the failure, and re-run this workflow:"
+            summary ""
+            for line in "${staged[@]}"; do summary "- $line"; done
+          }
+          trap on_fail ERR
+
+          for dir in "${dirs[@]}"; do
             name=$(jq -r .name "packages/$dir/package.json")
             if npm view "$name@$VERSION" version >/dev/null 2>&1; then
-              echo "$name@$VERSION is already published — skipping."
-              echo "# $name@$VERSION already published" >> "$GITHUB_STEP_SUMMARY"
+              # A re-run after a partial approval: this one is already live.
+              staged+=("$name@$VERSION (already published)")
               continue
             fi
             # prepack copies LICENSE (and the umbrella's README) into the package.
-            (cd "packages/$dir" && npm stage publish --access public --tag "$tag") > "$RUNNER_TEMP/stage-$dir.out"
-            cat "$RUNNER_TEMP/stage-$dir.out"
-            # npm prints "+ <name>@<version> (staged with id <id>)". If that
-            # changes, the summary falls back to `npm stage list`.
+            (cd "packages/$dir" && npm stage publish --access public --tag "$tag") | tee "$RUNNER_TEMP/stage-$dir.out"
+            # npm prints "+ <name>@<version> (staged with id <id>)".
             id=$(sed -n 's/.*(staged with id \([^)]*\)).*/\1/p' "$RUNNER_TEMP/stage-$dir.out" | tail -n 1)
-            if [ -n "$id" ]; then
-              echo "npm stage approve $id   # $name@$VERSION" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "npm stage list $name   # then: npm stage approve <id>" >> "$GITHUB_STEP_SUMMARY"
-            fi
-            echo "::notice::Staged $name@$VERSION on npm. Approve it with 2FA to make it installable."
+            staged+=("$name@$VERSION${id:+ (stage id $id)}")
           done
-          echo "$fence" >> "$GITHUB_STEP_SUMMARY"
+          trap - ERR
+
+          summary "### Staged on npm at $VERSION: approve all ${#dirs[@]} together"
+          summary ""
+          summary "Every package below is at **$VERSION**. Approve them as **one batch** on npmjs.com: account settings → **Staged Packages** → **Add to batch** on each → **Approve (N)** → one 2FA challenge. Keep the page open until every version shows Succeeded."
+          summary ""
+          for line in "${staged[@]}"; do summary "- $line"; done
+          summary ""
+          summary "Approve all of them or none. If a version fails inside the batch, retry it on its own right away (npm does not roll back the ones that succeeded). If batch approval isn't on your account yet, approve each with \`npm stage approve <stage id>\` (npm 11.15+, 2FA) in the order listed, without stopping between them."
+          echo "::notice::Staged ${#dirs[@]} packages at $VERSION. Approve them together as one batch on npmjs.com."
 
   # ── MCP container image ────────────────────────────────────────────────────
   # Built from this commit's workspace (the SDK packages and the server), so it
