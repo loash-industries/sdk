@@ -1,0 +1,46 @@
+{
+  "name": "@trinaryex/core",
+  "version": "5.0.0",
+  "description": "Core of the Trinary Exchange SDK for EVE Frontier: HTTP transport and gateways, typed errors and Move abort decoding, network configuration and package ids, money math, and the indexer read client with the schemas it parses.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "prepack": "node ../../scripts/copy-package-docs.mjs"
+  },
+  "author": "@blurpesec",
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@mysten/sui": "^2.16.0 || ^3.0.0",
+    "zod": "^4.0.0"
+  },
+  "keywords": [
+    "trinary-exchange",
+    "eve-frontier",
+    "sui",
+    "sdk",
+    "indexer"
+  ],
+  "homepage": "https://docs.trinary.exchange",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loash-industries/sdk.git",
+    "directory": "packages/core"
+  }
+}

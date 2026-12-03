@@ -1,21 +1,30 @@
 {
+  // Type-checks every SDK package and its tests as one program, against the
+  // packages' SOURCES (paths below), so `tscheck`, `lint` and `test` need no
+  // build. Each package builds on its own from packages/<name>/tsconfig.build.json,
+  // which resolves its siblings through their built dist/ instead.
+  // The MCP server (packages/mcp) has its own tsconfig.
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "declaration": true,
-    "removeComments": true,
-    "types": ["jest", "node"],
-    "lib": ["es2022", "dom"],
-    "target": "es2022",
-    "sourceMap": true,
     "outDir": "./dist",
-    "incremental": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "esModuleInterop": true,
-    "strict": true
+    "paths": {
+      "@trinaryex/core": ["./packages/core/src/index.ts"],
+      "@trinaryex/markets": ["./packages/markets/src/index.ts"],
+      "@trinaryex/hauling": ["./packages/hauling/src/index.ts"],
+      "@trinaryex/armature": ["./packages/armature/src/index.ts"],
+      "@trinaryex/sdk": ["./packages/sdk/src/index.ts"]
+    }
   },
-  "include": ["src/**/*", "test/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "packages/core/src/**/*",
+    "packages/core/test/**/*",
+    "packages/markets/src/**/*",
+    "packages/markets/test/**/*",
+    "packages/hauling/src/**/*",
+    "packages/armature/src/**/*",
+    "packages/armature/test/**/*",
+    "packages/sdk/src/**/*",
+    "packages/sdk/test/**/*"
+  ],
+  "exclude": ["node_modules", "**/dist"]
 }

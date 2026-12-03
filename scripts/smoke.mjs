@@ -16,7 +16,7 @@ import {
   getTradingAccountCurrencyBalance,
   getWalletCurrencyBalance,
   STILLNESS_PACKAGE_IDS,
-} from '../dist/index.js'
+} from '../packages/sdk/dist/index.js'
 
 const apiKey = process.env.TRINARY_API_KEY ?? process.env.TRIEX_API_KEY
 if (!apiKey) {

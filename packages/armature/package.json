@@ -1,0 +1,52 @@
+{
+  "name": "@trinaryex/armature",
+  "version": "5.0.0",
+  "description": "Armature organizations for EVE Frontier on Sui: the organization handle, governance and proposals, treasury, shared storage, trading and agent seats.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "DESIGN-ARMATURE.md"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "prepack": "node ../../scripts/copy-package-docs.mjs"
+  },
+  "author": "@blurpesec",
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "dependencies": {
+    "@trinaryex/core": "5.0.0",
+    "@trinaryex/markets": "5.0.0"
+  },
+  "peerDependencies": {
+    "@mysten/sui": "^2.16.0 || ^3.0.0",
+    "zod": "^4.0.0"
+  },
+  "keywords": [
+    "trinary-exchange",
+    "eve-frontier",
+    "sui",
+    "dao",
+    "governance",
+    "organizations"
+  ],
+  "homepage": "https://docs.trinary.exchange",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loash-industries/sdk.git",
+    "directory": "packages/armature"
+  }
+}

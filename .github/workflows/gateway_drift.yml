@@ -15,12 +15,13 @@ permissions:
 on:
   pull_request:
     paths:
-      - 'src/**'
+      - 'packages/core/src/**'
       - 'scripts/gateway-surface.mjs'
       - 'scripts/check-gateway.mjs'
       - 'scripts/check-schemas.mjs'
-      - 'test/schema-conformance.test.ts'
-      - 'test/fixtures/gateway-openapi.json'
+      - 'packages/core/test/schema-conformance.test.ts'
+      - 'packages/core/test/fixtures/gateway-openapi.json'
+      - 'packages/core/test/fixtures/voidwire-requests.json'
       - '.github/workflows/gateway_drift.yml'
   schedule:
     # Daily, so an upstream change surfaces here rather than in production.

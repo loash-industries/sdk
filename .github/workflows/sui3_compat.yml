@@ -10,9 +10,10 @@ permissions:
 on:
   pull_request:
     paths:
-      - 'src/**'
-      - 'test/**'
+      - 'packages/*/src/**'
+      - 'packages/*/test/**'
       - 'package.json'
+      - 'packages/*/package.json'
       - 'package-lock.json'
       - '.github/workflows/sui3_compat.yml'
   workflow_dispatch:

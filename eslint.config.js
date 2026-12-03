@@ -5,7 +5,15 @@ import prettier from 'eslint-config-prettier/flat'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'commitlint.config.js'] },
+  {
+    ignores: [
+      '**/dist/**',
+      'coverage/**',
+      'commitlint.config.js',
+      // The MCP server lints itself with packages/mcp/eslint.config.js.
+      'packages/mcp/**',
+    ],
+  },
   {
     files: ['**/*.ts'],
     extends: [tseslint.configs.recommended],

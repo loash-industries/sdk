@@ -53,7 +53,7 @@ if (refresh) {
   writeFileSync(VOIDWIRE_FIXTURE, JSON.stringify(voidwire, null, 2) + '\n')
 }
 
-// Same for the reduced Voidwire contract, which test/voidwire.test.ts uses to
+// Same for the reduced Voidwire contract, which packages/sdk/test/voidwire.test.ts uses to
 // check the group each request is sent to.
 let staleVoidwire = false
 if (live && !refresh) {
@@ -81,10 +81,10 @@ if (live && !refresh) {
 const surface = readGatewaySurface(spec)
 const allCalls = readSdkCalls()
 
-// Reads only Voidwire serves (`VOIDWIRE_ONLY` in src/gateways.ts) are not on
+// Reads only Voidwire serves (`VOIDWIRE_ONLY` in packages/core/src/gateways.ts) are not on
 // this contract by design: the SDK refuses them on `gateway: 'triex'` before
 // sending anything. A call is set aside here only when Voidwire publishes it
-// (under any product group) and this gateway does not; test/voidwire.test.ts
+// (under any product group) and this gateway does not; packages/sdk/test/voidwire.test.ts
 // holds those calls to Voidwire's contract, parameters included.
 const key = (method, normalized) => `${method} ${normalized}`
 const onTriex = new Set(surface.map((op) => key(op.method, op.normalized)))
@@ -181,7 +181,7 @@ if (diff.unverifiable.length) {
 
 if (staleFixture && strict) {
   problems.push(
-    'The vendored contract (test/fixtures/gateway-openapi.json) is stale: the live\n' +
+    'The vendored contract (packages/core/test/fixtures/gateway-openapi.json) is stale: the live\n' +
       'gateway publishes different paths, parameters or schemas. The offline suite\n' +
       'only checks the SDK against the vendored copy, so refresh it and fix what fails:\n' +
       '\n  npm run refresh:gateway && npm test',
@@ -197,7 +197,7 @@ if (staleFixture && strict) {
 
 if (staleVoidwire) {
   const message =
-    'The vendored Voidwire contract (test/fixtures/voidwire-requests.json) is stale:\n' +
+    'The vendored Voidwire contract (packages/core/test/fixtures/voidwire-requests.json) is stale:\n' +
     'api.voidwire.xyz publishes different paths or parameters. Run:\n' +
     '\n  npm run refresh:gateway && npm test'
   if (strict) problems.push(message)
