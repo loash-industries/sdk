@@ -7,6 +7,7 @@ import {
   readSdkCalls,
 } from '../scripts/gateway-surface.mjs'
 import type { GatewayOperation, SdkCall } from '../scripts/gateway-surface.mjs'
+import { gatewayPath } from '../src/gateways'
 
 /**
  * Lock-step with the upstream gateway.
@@ -28,7 +29,23 @@ import type { GatewayOperation, SdkCall } from '../scripts/gateway-surface.mjs'
  */
 const spec = loadSpec()
 const surface = readGatewaySurface(spec)
-const calls = readSdkCalls()
+const allCalls = readSdkCalls()
+
+/** Whether the SDK sends this call to the Trinary Exchange gateway at all. */
+function onTriex(call: SdkCall): boolean {
+  try {
+    gatewayPath('triex', call.path.replace(/\$\{\}/g, '0xabc'))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Reads only Voidwire serves fail fast with `NotOnGateway` on this gateway
+// (see `VOIDWIRE_ONLY` in src/gateways.ts); test/voidwire.test.ts holds them
+// to Voidwire's contract instead.
+const calls = allCalls.filter(onTriex)
+const voidwireOnly = allCalls.filter((c) => !onTriex(c))
 const diff = diffGateway(surface, calls)
 
 describe('gateway contract', () => {
@@ -139,6 +156,18 @@ describe('lock-step with the gateway', () => {
 
   it('accounts for every call site exactly once', () => {
     expect(diff.matched.length + diff.unverifiable.length).toBe(calls.length)
+  })
+
+  it('keeps Voidwire-only reads to routes this gateway really does not publish', () => {
+    // A route listed as Voidwire-only that the Trinary Exchange gateway
+    // starts serving should come off the list, not stay unreachable here.
+    expect(voidwireOnly.length).toBeGreaterThan(0)
+    const published = new Set(surface.map((op) => op.normalized))
+    expect(
+      voidwireOnly
+        .filter((c) => published.has(c.normalized))
+        .map((c) => c.path),
+    ).toEqual([])
   })
 })
 

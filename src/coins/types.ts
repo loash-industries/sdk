@@ -2,9 +2,23 @@ import type { z } from 'zod'
 import type { BookLevel } from '../book'
 import type { OrderSide, TxResult } from '../types'
 import type {
+  CoinAccountOrderPageSchema,
+  CoinAccountOrderSchema,
+  CoinAccountTradePageSchema,
+  CoinAccountTradeSchema,
+  CoinIndexedOrderSchema,
+  CoinIndexedOrderbookSchema,
   CoinInfoSchema,
+  CoinMarketOrderPageSchema,
+  CoinMarketOrderSchema,
   CoinMarketSchema,
   CoinMintPolicySchema,
+  CoinOrderDetailSchema,
+  CoinPoolMarketPageSchema,
+  CoinPoolMarketSchema,
+  CoinPoolMetadataSchema,
+  CoinRecentTradePageSchema,
+  CoinRecentTradeSchema,
   CoinTreasuryHoldingSchema,
 } from './schemas'
 import type { CoinBookOrder } from './onchain'
@@ -221,4 +235,86 @@ export interface CreateCoinPoolParams {
 export interface CreateCoinPoolResult extends TxResult {
   /** The new pool's id, when the executor surfaced created objects. */
   poolId: string | null
+}
+
+// ─── Indexed coin-pool reads (Voidwire only) ─────────────────────────────────
+
+export type CoinPoolMarket = z.output<typeof CoinPoolMarketSchema>
+export type CoinPoolMarketPage = z.output<typeof CoinPoolMarketPageSchema>
+export type CoinIndexedOrder = z.output<typeof CoinIndexedOrderSchema>
+export type CoinIndexedOrderbook = z.output<typeof CoinIndexedOrderbookSchema>
+export type CoinMarketOrder = z.output<typeof CoinMarketOrderSchema>
+export type CoinMarketOrderPage = z.output<typeof CoinMarketOrderPageSchema>
+export type CoinAccountOrder = z.output<typeof CoinAccountOrderSchema>
+export type CoinAccountOrderPage = z.output<typeof CoinAccountOrderPageSchema>
+export type CoinRecentTrade = z.output<typeof CoinRecentTradeSchema>
+export type CoinRecentTradePage = z.output<typeof CoinRecentTradePageSchema>
+export type CoinPoolMetadata = z.output<typeof CoinPoolMetadataSchema>
+export type CoinOrderDetail = z.output<typeof CoinOrderDetailSchema>
+export type CoinAccountTrade = z.output<typeof CoinAccountTradeSchema>
+export type CoinAccountTradePage = z.output<typeof CoinAccountTradePageSchema>
+
+/** Cursor paging over the coin-market list. */
+export interface CoinMarketsParams {
+  cursor?: string
+  limit?: number
+}
+
+/** Resting orders across every coin book; filters compose. */
+export interface CoinMarketOrdersParams {
+  cursor?: string
+  limit?: number
+  /** Only this trading account's orders. */
+  tradingAccountId?: string
+  /** Only this pool's orders. */
+  poolId?: string
+  /** Only markets with this coin as base or quote. */
+  coinType?: string
+  side?: 'buy' | 'sell' | 'both'
+  minCheckpoint?: bigint | string
+}
+
+/** Epoch-ms paging: pass a page's `nextCursor` back as `before`. */
+export interface CoinHistoryParams {
+  before?: number
+  after?: number
+  limit?: number
+}
+
+/** The coin-market tape, optionally for one pool. */
+export interface CoinRecentTradesParams extends CoinHistoryParams {
+  poolId?: string
+}
+
+/** One coin order by pool and id. */
+export interface CoinOrderLookupParams {
+  poolId: string
+  /** Order id (u128) as a bigint or decimal / 0x-hex string. */
+  orderId: bigint | string
+}
+
+/** A trading account's coin fills. */
+export interface CoinFillsParams extends CoinHistoryParams {
+  /** `TriexClient` defaults to the player's own account. */
+  tradingAccountId?: string
+  poolId?: string
+  /** The account's role in the fill. */
+  side?: 'maker' | 'taker' | 'all'
+  minCheckpoint?: bigint | string
+}
+
+/** A trading account's coin trades. */
+export interface CoinTradesParams extends CoinHistoryParams {
+  /** `TriexClient` defaults to the player's own account. */
+  tradingAccountId?: string
+  /** The account's role in the trade. */
+  side?: 'maker' | 'taker' | 'all'
+  /** Only trades with this base coin type. */
+  baseCoinType?: string
+  minCheckpoint?: bigint | string
+}
+
+/** A trading account's resting coin orders across every pool. */
+export interface CoinAccountOrdersParams extends CoinHistoryParams {
+  minCheckpoint?: bigint | string
 }

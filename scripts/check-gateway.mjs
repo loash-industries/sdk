@@ -79,7 +79,26 @@ if (live && !refresh) {
 }
 
 const surface = readGatewaySurface(spec)
-const calls = readSdkCalls()
+const allCalls = readSdkCalls()
+
+// Reads only Voidwire serves (`VOIDWIRE_ONLY` in src/gateways.ts) are not on
+// this contract by design: the SDK refuses them on `gateway: 'triex'` before
+// sending anything. A call is set aside here only when Voidwire publishes it
+// (under any product group) and this gateway does not; test/voidwire.test.ts
+// holds those calls to Voidwire's contract, parameters included.
+const key = (method, normalized) => `${method} ${normalized}`
+const onTriex = new Set(surface.map((op) => key(op.method, op.normalized)))
+const onVoidwire = new Set(
+  readGatewaySurface(voidwire ?? loadSpec(VOIDWIRE_FIXTURE)).map((op) =>
+    key(op.method, op.normalized.replace(/^\/[^/]+/, '')),
+  ),
+)
+const voidwireOnly = allCalls.filter(
+  (c) =>
+    !onTriex.has(key(c.method, c.normalized)) &&
+    onVoidwire.has(key(c.method, c.normalized)),
+)
+const calls = allCalls.filter((c) => !voidwireOnly.includes(c))
 const diff = diffGateway(surface, calls)
 
 console.log(
@@ -87,6 +106,16 @@ console.log(
     `(${live || refresh ? 'live' : 'vendored'}, API version ${spec.info?.version ?? '?'})\n` +
     `SDK requests:     ${calls.length} call sites  ·  matched: ${diff.matched.length}  ·  unverifiable: ${diff.unverifiable.length}\n`,
 )
+
+if (voidwireOnly.length) {
+  console.log(
+    `Voidwire-only:    ${voidwireOnly.length} call site(s), not on this gateway by design\n` +
+      voidwireOnly
+        .map((c) => `  · ${c.method.padEnd(4)} ${c.path}`)
+        .join('\n') +
+      '\n',
+  )
+}
 
 console.log(
   diff.matched

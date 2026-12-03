@@ -20,7 +20,17 @@
  */
 import { z } from 'zod'
 import { loadSpec } from '../scripts/gateway-surface.mjs'
-import { CoinListSchema } from '../src/coins/schemas'
+import {
+  CoinAccountOrderPageSchema,
+  CoinAccountTradePageSchema,
+  CoinIndexedOrderbookSchema,
+  CoinListSchema,
+  CoinMarketOrderPageSchema,
+  CoinOrderDetailSchema,
+  CoinPoolMarketPageSchema,
+  CoinPoolMetadataSchema,
+  CoinRecentTradePageSchema,
+} from '../src/coins/schemas'
 import {
   ClaimableAgreementPageSchema,
   HaulingActionPageSchema,
@@ -45,6 +55,14 @@ import {
   FillDetailSchema,
   FillsPageSchema,
   HubEconomicsSchema,
+  HubLeaderboardPageSchema,
+  HubTopItemSchema,
+  ItemVariantsPageSchema,
+  LeaderboardPageSchema,
+  PlayerPageSchema,
+  PoolFeeSchema,
+  PoolSummaryPageSchema,
+  SearchResultsSchema,
   HubEnrichedSchema,
   HubItemOrderbookSchema,
   HubItemsPageSchema,
@@ -147,6 +165,29 @@ const SDK_SCHEMAS: Record<string, z.ZodType> = {
   listPlayerAgreementActions: HaulingActionPageSchema,
   listClaimableAgreements: ClaimableAgreementPageSchema,
   getPlayerAgreementReputation: HaulingReputationSchema,
+  // explore
+  search: SearchResultsSchema,
+  // Voidwire-only operations. The Trinary Exchange contract does not publish
+  // them, so they are checked only when GATEWAY_SPEC points at Voidwire's
+  // full swagger (https://api.voidwire.xyz/swagger.json); the vendored
+  // Voidwire fixture keeps requests only.
+  LeaderboardController_getLeaderboard_v1: LeaderboardPageSchema,
+  LeaderboardController_getHubLeaderboard_v1: HubLeaderboardPageSchema,
+  SSUController_getTopItems_v1: z.array(HubTopItemSchema),
+  CharactersController_listPlayers_v1: PlayerPageSchema,
+  ItemVariantsController_listVariants_v1: ItemVariantsPageSchema,
+  PoolsController_listPools_v1: PoolSummaryPageSchema,
+  PoolsController_getPoolFee_v1: PoolFeeSchema,
+  CoinPoolsController_getDiscovery_v1: CoinPoolMarketPageSchema,
+  CoinPoolsController_listMarketOpenOrders_v1: CoinMarketOrderPageSchema,
+  CoinPoolsController_resolvePool_v1: PoolResolveSchema,
+  CoinPoolsController_getRecentTrades_v1: CoinRecentTradePageSchema,
+  CoinPoolsController_getPoolMetadata_v1: CoinPoolMetadataSchema,
+  CoinPoolsController_getOrderbook_v1: CoinIndexedOrderbookSchema,
+  CoinPoolsController_getOrder_v1: CoinOrderDetailSchema,
+  CoinPoolsController_listFills_v1: FillsPageSchema,
+  CoinPoolsController_listOpenOrders_v1: CoinAccountOrderPageSchema,
+  CoinPoolsController_listTrades_v1: CoinAccountTradePageSchema,
 }
 
 /**
@@ -161,7 +202,6 @@ const PINNED_ELSEWHERE = new Set([
   'listPlayerOrgs',
   'listAccessibleKeyspaces',
   'listHubDaoVaults',
-  'search',
 ])
 
 type Json = any
