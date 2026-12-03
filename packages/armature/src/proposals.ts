@@ -266,6 +266,8 @@ const CapabilityVaultBcs = bcs.struct('CapabilityVault', {
       }),
     ),
   }),
+  // Cycle 8 (ARMATURE-45): the version floor, appended.
+  min_version: bcs.u64(),
 })
 
 /** What an OU's `CapabilityVault` holds. */
@@ -276,6 +278,8 @@ export interface CapabilityVaultContents {
   capIds: string[]
   /** Canonical cap Move type → ids (`SubOUControl`, `TreasuryCap<T>`, `ExternalExecutionCap<P>`, …). */
   byType: Map<string, string[]>
+  /** Armature version floor (Cycle 8). */
+  minVersion: number
 }
 
 /** Decode a `CapabilityVault`'s BCS content. */
@@ -290,6 +294,7 @@ export function parseCapabilityVault(
     byType: new Map(
       v.ids_by_type.contents.map((e) => [normalizeMoveType(e.key), e.value]),
     ),
+    minVersion: Number(v.min_version),
   }
 }
 
@@ -326,6 +331,8 @@ const EncryptedEntryBcs = bcs.struct('EncryptedEntry', {
   description: bcs.string(),
   created_by: bcs.Address,
   encrypt_epoch: bcs.u64(),
+  // Cycle 8 (ARMATURE-45): the version floor, appended.
+  min_version: bcs.u64(),
 })
 
 /** One `EncryptedEntry` — a pointer to a Seal-encrypted blob for the board. */
@@ -340,6 +347,8 @@ export interface EncryptedEntry {
   encryptEpoch: number
   /** True when the OU's epoch has moved on — re-encrypt and `update`. */
   stale: boolean
+  /** Armature version floor (Cycle 8). */
+  minVersion: number
 }
 
 /** Read entries by id (the OU root lists them: `OuState.entries`). */
@@ -367,6 +376,7 @@ export async function fetchEncryptedEntries(
         createdBy: e.created_by,
         encryptEpoch: epoch,
         stale: epoch !== currentEpoch,
+        minVersion: Number(e.min_version),
       })
     }
   }

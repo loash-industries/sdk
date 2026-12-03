@@ -402,6 +402,7 @@ const state = (over: Partial<OuState> = {}): OuState => ({
   emergencyFreezeId: '0xf',
   encryptEpoch: 0,
   entries: [],
+  minVersion: 1,
   ...over,
 })
 
@@ -623,6 +624,7 @@ describe('capabilitiesFor', () => {
           frozenTypes: new Map([[normalizeMoveType('0x2::own::Own'), 99]]),
           exemptTypes: [],
           maxFreezeDurationMs: 1,
+          minVersion: 1,
         },
       },
     )

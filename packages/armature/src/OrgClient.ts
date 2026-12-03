@@ -124,6 +124,7 @@ import {
   grantTx,
   initializeOuVaultTx,
   resolveOuVaultId,
+  rolesPackage,
   revokeTx,
   sourceWalletReceipts,
   updateRegistryKeyTx,
@@ -2301,6 +2302,7 @@ async function requireVaultId(
   params: {
     storageUnitId: string
     registrantOrgId?: string
+    anchorOrgId?: string
     vaultId?: string
   },
 ): Promise<string> {
@@ -2310,7 +2312,7 @@ async function requireVaultId(
     throw new TriexClientError(
       TriexError.ValidationFailed,
       `No shared storage registered by organization ${h.orgId} at storage unit ${params.storageUnitId}. ` +
-        'Vaults are keyed by (storage unit, organization) — another org may have one here, but it is not yours.',
+        'Vaults are keyed by (storage unit, organization, anchor) — another org may have one here, but it is not yours.',
     )
   }
   return id
@@ -2334,10 +2336,17 @@ class OrgVaultApi {
    * officers unit while an admin is acting from the root, and failing there
    * would be an answer about the seat rather than about the organization. Pass
    * `registrantOrgId` to pin it.
+   *
+   * Cycle 8 keys vaults by their anchor too. Without `anchorOrgId` each
+   * registrant is tried with the anchor `init` defaults to (its parent unit,
+   * or itself at the root), then with itself — only units of this
+   * organization's own tree, so a vault anchored to a stranger is never
+   * returned.
    */
   async resolve(params: {
     storageUnitId: string
     registrantOrgId?: string
+    anchorOrgId?: string
   }): Promise<string | null> {
     const candidates = params.registrantOrgId
       ? [params.registrantOrgId]
@@ -2347,17 +2356,27 @@ class OrgVaultApi {
         ]
     const seen = new Set<string>()
     for (const registrantOrgId of candidates) {
-      if (seen.has(registrantOrgId)) continue
-      seen.add(registrantOrgId)
-      const id = await resolveOuVaultId(
-        this.h.deps.suiClient,
-        this.h.deps.ids,
-        {
-          storageUnitId: params.storageUnitId,
-          registrantOrgId,
-        },
-      )
-      if (id) return id
+      const parent = this.h.nodes.find(
+        (n) => n.daoId === registrantOrgId,
+      )?.parentDaoId
+      const anchors = params.anchorOrgId
+        ? [params.anchorOrgId]
+        : [parent ?? registrantOrgId, registrantOrgId]
+      for (const anchorOrgId of anchors) {
+        const key = `${registrantOrgId}/${anchorOrgId}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        const id = await resolveOuVaultId(
+          this.h.deps.suiClient,
+          this.h.deps.ids,
+          {
+            storageUnitId: params.storageUnitId,
+            registrantOrgId,
+            anchorOrgId,
+          },
+        )
+        if (id) return id
+      }
     }
     return null
   }
@@ -2382,11 +2401,17 @@ class OrgVaultApi {
    * control can quietly widen it, so the tier above holds the key. On a root
    * unit (no parent) edit falls back to itself, which is the only option.
    *
-   * Any principal kind may hold `edit`, but at least one editor is required.
+   * Cycle 8: the vault's ANCHOR (`anchorOrgId`) is always on `edit` and can
+   * never be revoked; only acting through it can the vault be re-keyed or
+   * retired. It defaults to the same parent-or-self unit as `edit`, and
+   * `resolve()` looks vaults up under that anchor. Any principal kind may hold
+   * `edit`; `editPrincipals` may be empty, since the anchor always holds it.
    */
   async init(params: {
     storageUnitId: string
     vaultConfigId?: string
+    /** The OU always on `edit` (default: the acting unit's parent, else itself). */
+    anchorOrgId?: string
     depositPrincipals?: VaultPrincipal[]
     withdrawPrincipals?: VaultPrincipal[]
     editPrincipals?: VaultPrincipal[]
@@ -2395,12 +2420,8 @@ class OrgVaultApi {
     // The tree parent, not the control linkage: registering a vault is not
     // governance, so it needs neither a freeze object nor a control cap.
     const editorOuId = seat.parentDaoId ?? seat.daoId
-    if (params.editPrincipals && params.editPrincipals.length === 0) {
-      throw new TriexClientError(
-        TriexError.ValidationFailed,
-        'A vault needs at least one `edit` principal — it would have no administrator.',
-      )
-    }
+    const anchorOrgId = params.anchorOrgId ?? editorOuId
+    const roles = rolesPackage(this.h.deps.ids)
 
     let vaultConfigId = params.vaultConfigId
     if (!vaultConfigId) {
@@ -2411,9 +2432,11 @@ class OrgVaultApi {
     const tx = new SuiTransaction()
     initializeOuVaultTx(tx, {
       armatureVault: this.h.deps.ids.armatureVault,
+      roles,
       registryId: this.h.deps.ids.ouReceiptVaultRegistry,
       storageUnitId: params.storageUnitId,
       registrantOrgId: seat.daoId,
+      anchorOrgId,
       vaultConfigId,
       depositPrincipals: params.depositPrincipals ?? [
         { kind: 'ou', value: seat.daoId },
@@ -2585,6 +2608,7 @@ class OrgVaultApi {
     if (rest.length > 0) {
       grantTx(tx, {
         armatureVault,
+        roles: rolesPackage(this.h.deps.ids),
         vaultId: params.vaultId,
         editorOuId,
         grants: rest,
@@ -2613,6 +2637,7 @@ class OrgVaultApi {
     const tx = new SuiTransaction()
     revokeTx(tx, {
       armatureVault: this.h.deps.ids.armatureVault,
+      roles: rolesPackage(this.h.deps.ids),
       vaultId: params.vaultId,
       editorOuId: params.editorOuId ?? this.h.requireSeat().daoId,
       revocations: params.revocations,

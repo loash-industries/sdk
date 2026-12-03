@@ -841,6 +841,8 @@ function feeSimulation() {
       { returnValues: [{ bcs: bcs.u16().serialize(1).toBytes() }] },
       { returnValues: [{ bcs: ladder }] },
       { returnValues: [{ bcs: ladder }, { bcs: u64(900n) }] },
+      // tx_context::epoch, then cancel_retention_bps at that epoch.
+      { returnValues: [{ bcs: u64(901n) }] },
       { returnValues: [{ bcs: u64(2_000n) }] },
     ],
   }

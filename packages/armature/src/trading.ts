@@ -35,6 +35,14 @@ export { normalizeMoveType }
  * independent votes, and the funding guarantee that makes them safe would
  * quietly vanish. Blocking is the honest outcome, and `TRADING_TYPE_CONFIG`'s
  * quorum of 1 is what normally prevents it.
+ *
+ * TODO(cycle-8, blocked on armature-trading): Cycle 8's triex adds `&FeePolicy`
+ * to `trading_account::new_with_uid_owner_and_caps`, every `*_with_cap`
+ * deposit/withdraw and `generate_proof_as_trader`, which these handlers call.
+ * armature-trading `cycle-8` has not been updated for that yet (it equals
+ * `main` and still links cycle-7 triex), so the six handlers marked
+ * `TODO(cycle-8 FeePolicy)` below keep their cycle-7 signatures here. Thread
+ * `ctx.feePolicyId` into them once the contract fixes the parameter position.
  */
 
 /** Ids and objects every trading action needs. */
@@ -185,6 +193,8 @@ export function setupTradingAccountAction(armature: {
           arguments: [],
         }),
       buildExecute: (tx, ticket) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_setup_trading_account`,
           arguments: [ticket],
@@ -221,6 +231,8 @@ export function depositCoinToBookAction(
           ],
         }),
       buildExecute: (tx, ticket) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_deposit_coin_to_book`,
           typeArguments: [params.coinType],
@@ -264,6 +276,8 @@ export function depositFromOuVaultToBookAction(
           ],
         }),
       buildExecute: (tx, ticket, ownDaoId) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_deposit_from_ou_vault_to_book`,
           arguments: [
@@ -532,7 +546,8 @@ export function placeLimitOrderCoinAction(
 
 /**
  * Cancel a resting coin-pool order. Unlike the item-market cancel, the
- * handler takes NO `FeePolicy`.
+ * handler takes NO `FeePolicy` (on armature-trading `cycle-8` as published;
+ * it generates a trader proof, so it will need one once ported).
  */
 export function cancelOrderCoinAction(
   ctx: TradingContext,
@@ -561,6 +576,8 @@ export function cancelOrderCoinAction(
           ],
         }),
       buildExecute: (tx, ticket) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_cancel_order_coin`,
           typeArguments: [params.baseType, params.quoteType],
@@ -604,6 +621,8 @@ export function sweepCoinToTreasuryAction(
           ],
         }),
       buildExecute: (tx, ticket) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_sweep_coin_to_treasury`,
           typeArguments: [params.coinType],
@@ -652,6 +671,8 @@ export function sweepMulticoinToOuVaultAction(
           ],
         }),
       buildExecute: (tx, ticket, ownDaoId) => {
+        // TODO(cycle-8 FeePolicy): this handler will take `&FeePolicy` once
+        // armature-trading is ported; position not decided yet.
         tx.moveCall({
           target: `${pkg}::trading_ops::execute_sweep_multicoin_to_ou_vault`,
           arguments: [
