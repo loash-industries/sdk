@@ -5,6 +5,8 @@ import { preparedOutputListedShape } from './prepare.js'
 import { fail } from './result.js'
 import { metaTools } from './discovery.js'
 import { SERVER_INSTRUCTIONS } from './instructions.js'
+import { registerPrompts } from './prompts.js'
+import { registerResources } from './resources.js'
 import { toolsForMode } from './registry.js'
 import { selectTools } from './toolsets.js'
 import type { ToolDef } from './tools/types.js'
@@ -94,6 +96,9 @@ export function createServer(ctx: RequestContext): McpServer {
       (args: any) => meta.handler(args) as any,
     )
   }
+
+  registerResources(server)
+  registerPrompts(server)
 
   return server
 }

@@ -88,11 +88,12 @@ Without `?toolsets=` you get `starter`. An unknown name is a 400 that lists the 
 
 A write toolset includes its domain's reads (`hauling:write` brings `hauling`), and the token figures include them. On a server run with `TRIEX_MCP_MODE=read`, write toolsets list their reads only. Toolsets only filter: a tool has the same name in all of them.
 
-**Reaching tools you didn't load.** Three tools are listed with every toolset:
+**Reaching tools you didn't load.** Four tools are listed with every toolset:
 
 - `find_tools`: search every tool by free text, toolset or kind. Each result says whether it is loaded here.
 - `describe_tool`: one tool's full description and JSON input schema.
 - `call_tool`: run any tool by name. Arguments are validated exactly as in a direct call, and on a read-only server prepare tools stay unreachable.
+- `explain_abort`: turn a failed transaction's error text into the Move abort's module, constant, a readable explanation and its source line.
 
 So an agent on `starter` that finds it needs to deliver a haul can `find_tools("deliver haul")`, `describe_tool("prepare_hauling_deliver")` and `call_tool` it, or reconnect with `?toolsets=hauling:write`. The server is stateless, so there is no "enable this toolset" call: the URL is the selection, and every request carries it.
 
@@ -101,6 +102,24 @@ So an agent on `starter` that finds it needs to deliver a haul can `find_tools("
 **Shared conventions** (what `sender`, `seat` and `unitId` mean, the governance outcomes, how to check a prepared transaction before signing) are sent once in the server's `instructions` at initialize, so parameter descriptions can stay short.
 
 **Prepare tools' `outputSchema`** in `tools/list` gives the envelope's top-level fields with nested parts left open. Every prepare tool returns the same envelope, and repeating its full schema on each one cost about 28k tokens. The full shape is under [The prepare contract](#the-prepare-contract).
+
+### Prompts and resources
+
+**Prompts** are step-by-step plans for common jobs. Each names the tools to use, in order, with the traps along the way:
+
+| Prompt | Arguments | Plan |
+|---|---|---|
+| `trade-an-item` | `item`, `side`, `sender?` | Find the item and a hub, read the book and your fee rate, check balances, prepare the order, follow fills, claim proceeds |
+| `act-for-an-organization` | `orgId`, `sender`, `action?` | Find your seats, predict whether the action executes or becomes a proposal, and see a proposal through vote and execution |
+| `haul-cargo` | `role` (`lister` or `hauler`), `sender` | Post and collect a job, or find, accept and deliver one |
+
+**Resources** hold reference data that would be wasteful to repeat in every `tools/list`. None needs a key or the network.
+
+| URI | Contents |
+|---|---|
+| `triex://schemas/prepared-transaction` | The full JSON Schema of what every prepare tool returns |
+| `triex://toolsets` | Every toolset and what it covers |
+| `triex://reference/move-aborts` | Every abort code the Trinary Exchange and Armature contracts declare |
 
 ## Tools
 
