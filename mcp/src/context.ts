@@ -2,9 +2,20 @@ import { SuiGrpcClient } from '@mysten/sui/grpc'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { ReadOnlyAclClient } from '@trinaryex/keyspace'
 import { ReadOnlyClient, resolveGateway, TriexClient } from '@trinaryex/sdk'
+import type { TraderConfig } from '@trinaryex/sdk'
 import { captureExecutor } from './capture.js'
 import type { ServerConfig } from './env.js'
 import type { ToolsetName } from './toolsets.js'
+
+/**
+ * Which trading account a write client operates, when not the sender's own
+ * wallet-owned one: `tradingAccountId` alone for an owner working a shared
+ * account, `trader` for an agent holding a TradeCap on someone else's.
+ */
+export interface AccountTarget {
+  tradingAccountId?: string
+  trader?: TraderConfig
+}
 
 /**
  * Per-request state. Constructed fresh for every MCP call and discarded when
@@ -40,8 +51,11 @@ export interface RequestContext {
    * Omit `sender` for fullnode reads that live only on `TriexClient` and take
    * their address per call (`orders.fees`, `account.caps`): the client then has
    * no configured identity to fall back on.
+   *
+   * `account` points the client at a shared trading account — as its owner
+   * (`tradingAccountId`) or as a TradeCap holder (`trader`).
    */
-  writeClient(sender?: string): TriexClient
+  writeClient(sender?: string, account?: AccountTarget): TriexClient
   /**
    * A Keyspace lookup client bound to this caller's key.
    *
@@ -110,8 +124,9 @@ export function createContext(
         gateway,
         ...(config.indexerUrl ? { indexerUrl: config.indexerUrl } : {}),
       }),
-    writeClient: (sender?: string) =>
+    writeClient: (sender?: string, account?: AccountTarget) =>
       new TriexClient({
+        ...account,
         suiClient: sui(),
         apiKey,
         ...(sender ? { address: sender } : {}),

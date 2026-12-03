@@ -195,6 +195,9 @@ const CONSUMED_BY_HANDLER: Record<string, Record<string, string>> = {
   },
 }
 
+/** The recorded `ctx.writeClient(sender, account)` call. */
+const WRITE_CLIENT = '#writeClient'
+
 /** Calls whose result a handler forwards into its write, so their inputs count. */
 const RESOLVERS = new Set(['coins.resolvePool'])
 
@@ -221,7 +224,10 @@ describe('prepare tools reach the SDK method they name', () => {
       const ctx: any = {
         apiKey: 'k',
         config: { mode: 'prepare', network: 'testnet' },
-        writeClient: () => recorder(calls),
+        writeClient: (...clientArgs: unknown[]) => {
+          calls.push({ path: [WRITE_CLIENT], args: clientArgs })
+          return recorder(calls)
+        },
         readClient: () => recorder(calls, ['#read']),
         keyspaceClient: () => recorder(calls, ['#keyspace']),
         suiClient: () => recorder(calls, ['#sui']),
@@ -243,12 +249,13 @@ describe('prepare tools reach the SDK method they name', () => {
       }
 
       // Inputs may reach the method itself, the handle it hangs off
-      // (`org(orgId, { seat })` for `org.*.x`), or a resolver whose result
-      // the handler passes on (the coin-pool selector).
+      // (`org(orgId, { seat })` for `org.*.x`), a resolver whose result
+      // the handler passes on (the coin-pool selector), or the write client
+      // itself (`tradingAccountId` / `tradeCapId` become client config).
       const targetPath = target[0]!.path
       const feeding = calls.filter((c) => {
         const p = methodPath(c.path)
-        if (RESOLVERS.has(p)) return true
+        if (RESOLVERS.has(p) || p === WRITE_CLIENT) return true
         return (
           c.path.length < targetPath.length &&
           c.path.every((seg, i) => targetPath[i] === seg)
