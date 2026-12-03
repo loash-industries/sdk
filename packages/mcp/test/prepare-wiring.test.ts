@@ -189,6 +189,12 @@ const CONSUMED_BY_HANDLER: Record<string, Record<string, string>> = {
     assetId:
       'An alternative pool selector: with poolId given, the handler uses poolId alone.',
   },
+  prepare_clean_expired_orders: {
+    storageUnitId:
+      'An alternative pool selector: with poolId given, the handler uses poolId alone.',
+    assetId:
+      'An alternative pool selector: with poolId given, the handler uses poolId alone.',
+  },
   prepare_coin_swap: {
     slippageBps:
       'Only derives minOut from a live quote when minOut is omitted; with an explicit minOut it has nothing to do.',

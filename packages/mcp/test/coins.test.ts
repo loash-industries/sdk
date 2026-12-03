@@ -261,7 +261,7 @@ describe('prepared bytes carry the Move calls the tool names', () => {
     const ctx = createContext(
       'tenant-key',
       config,
-      fakeSui({}, { mint_trade_cap: 1 }),
+      fakeSui({}, { mint_trade_cap: 2 }),
     )
     const triex = normalizeSuiAddress(ctx.writeClient(SENDER).ids.triex)
 
@@ -277,8 +277,14 @@ describe('prepared bytes carry the Move calls the tool names', () => {
     ])
     expect(prepared.intent.action).toBe('mint_account_cap')
     expect(prepared.intent.params).toEqual({ kind: 'trade', recipient: SENDER })
+    // Cycle 8: minting a cap passes the shared FeePolicy (version gate).
     expect(prepared.pinnedObjects).toEqual([
       { objectId: BM_ID, version: '7', kind: 'owned' },
+      {
+        objectId: ctx.writeClient(SENDER).ids.triexFeePolicy,
+        version: '1',
+        kind: 'shared',
+      },
     ])
     expect(prepared.sender).toBe(SENDER)
   })
@@ -287,7 +293,7 @@ describe('prepared bytes carry the Move calls the tool names', () => {
     const ctx = createContext(
       'tenant-key',
       config,
-      fakeSui({}, { generate_proof_as_owner: 1, cancel_order: 5 }),
+      fakeSui({}, { generate_proof_as_owner: 2, cancel_order: 5 }),
     )
     const client = ctx.writeClient(SENDER)
     const triex = normalizeSuiAddress(client.ids.triex)

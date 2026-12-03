@@ -92,7 +92,7 @@ describe('prepare_account_create_shared', () => {
     const ctx = createContext(
       'tenant-key',
       config,
-      fakeSui({ register_trading_account: 2 }),
+      fakeSui({ new: 1, mint_trade_cap: 2, register_trading_account: 2 }),
     )
     const triex = normalizeSuiAddress(ctx.writeClient(OWNER).ids.triex)
 
@@ -125,7 +125,7 @@ describe('trading prepare tools in trader mode', () => {
     const ctx = createContext(
       'tenant-key',
       config,
-      fakeSui({ generate_proof_as_trader: 2, cancel_order: 5 }),
+      fakeSui({ generate_proof_as_trader: 3, cancel_order: 5 }),
     )
     const client = ctx.writeClient(AGENT)
     const triex = normalizeSuiAddress(client.ids.triex)
@@ -166,7 +166,7 @@ describe('trading prepare tools in trader mode', () => {
       'tenant-key',
       config,
       fakeSui({
-        generate_proof_as_trader: 2,
+        generate_proof_as_trader: 3,
         withdraw_settled_amounts: 3,
         fold_pending_turnover: 2,
       }),

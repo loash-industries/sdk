@@ -662,6 +662,54 @@ export const prepareTools: ToolDef[] = [
       ),
   },
   {
+    name: 'prepare_clean_expired_orders',
+    title: 'Prepare: sweep expired orders',
+    description:
+      'Build a permissionless sweep of expired orders (anyone’s) off one item pool; owners are credited, the sender gets nothing. Unexpired or unknown ids are skipped. Max 100 ids.' +
+      PREPARE_SUFFIX,
+    kind: 'prepare',
+    sdkPath: 'orders.cleanExpired',
+    inputShape: {
+      ...senderShape,
+      poolId: objectId.optional(),
+      storageUnitId: objectId.optional().describe('Or hub + assetId.'),
+      assetId: z.string().optional(),
+      orderIds: z
+        .array(orderIdSchema)
+        .min(1)
+        .max(100)
+        .describe('Order ids (u128 decimal strings).'),
+    },
+    handler: (ctx, args) => {
+      // The SDK branches on `'poolId' in params`, so build the selector from
+      // what was given rather than spreading undefined keys.
+      const selector = args.poolId
+        ? { poolId: args.poolId }
+        : args.storageUnitId && args.assetId
+          ? { storageUnitId: args.storageUnitId, assetId: args.assetId }
+          : null
+      if (!selector) {
+        throw new TriexClientError(
+          TriexError.ValidationFailed,
+          'Identify the pool by poolId, or by storageUnitId together with assetId.',
+        )
+      }
+      return prepared(
+        ctx,
+        args.sender,
+        {
+          action: 'clean_expired_orders',
+          params: { ...selector, orderIds: args.orderIds },
+        },
+        () =>
+          ctx.writeClient(args.sender).orders.cleanExpired({
+            ...selector,
+            orderIds: args.orderIds,
+          }),
+      )
+    },
+  },
+  {
     name: 'prepare_modify_order',
     title: 'Prepare: resize order',
     description:

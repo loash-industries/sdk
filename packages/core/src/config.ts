@@ -87,6 +87,79 @@ export const STILLNESS_PACKAGE_IDS: PackageIds = {
     '0x4d03af5b86a7ad762fb85d3a9189e6e5e640eec082f086ec2c436b964f063b6b',
 }
 
+/** Marks a Cycle 8 id that has not been published yet. */
+const UNPUBLISHED = ''
+
+/**
+ * Cycle 8 `stillness` ids — PLACEHOLDER, NOT YET PUBLISHED.
+ *
+ * Cycle 8 is a fresh publish of every package (struct layouts changed on
+ * `key` objects), so every package, original and shared-object id changes.
+ * The deploy fills each `UNPUBLISHED` value below from the publish
+ * transactions (shared objects — `triexRegistry`, `triexFeePolicy`,
+ * `triexOperatorPayouts`, `ouReceiptVaultRegistry`, `haulingConfig` — come
+ * from the created objects, not `Published.toml`), then switches
+ * {@link NETWORK_PRESETS} `testnet` to this object.
+ *
+ * Until then the SDK defaults stay the cycle-7 {@link STILLNESS_PACKAGE_IDS}.
+ * The builders on this branch already use the Cycle 8 signatures, so they do
+ * not match the cycle-7 chain. {@link unpublishedCycle8Ids} lists what is
+ * still missing.
+ */
+export const CYCLE_8_PACKAGE_IDS: PackageIds = {
+  triex: UNPUBLISHED,
+  triexOriginal: UNPUBLISHED,
+  triexRegistry: UNPUBLISHED,
+  triexFeePolicy: UNPUBLISHED,
+  // New in Cycle 8: created by `fee_policy::init` next to FeePolicy.
+  triexOperatorPayouts: UNPUBLISHED,
+  // multicoin and the CRED token carry over unchanged.
+  multicoin: STILLNESS_PACKAGE_IDS.multicoin,
+  warehouseReceipts: UNPUBLISHED,
+  warehouseReceiptsOriginal: UNPUBLISHED,
+  // TODO(cycle-8): the hub-operator adapter still links world v0 on
+  // trinary-exchange `cycle-8`; it needs a rewrite before it can be published.
+  triexHubOperatorAdapter: UNPUBLISHED,
+  credCoinType: STILLNESS_PACKAGE_IDS.credCoinType,
+  // TODO(cycle-8 world port): Cycle 8 has no `world` package (it splits into
+  // core / inventory / character / variant). Hangar sourcing still targets
+  // world v0 until that port lands.
+  world: UNPUBLISHED,
+  worldOriginal: UNPUBLISHED,
+  clock: CLOCK_ID,
+
+  armature: UNPUBLISHED,
+  armatureOriginal: UNPUBLISHED,
+  armatureProposals: UNPUBLISHED,
+  armatureProposalsOriginal: UNPUBLISHED,
+  armatureTrading: UNPUBLISHED,
+  armatureTradingOriginal: UNPUBLISHED,
+  armatureVault: UNPUBLISHED,
+  armatureVaultOriginal: UNPUBLISHED,
+  ouReceiptVaultRegistry: UNPUBLISHED,
+
+  // hauling_agreements and agreements depend on neither armature nor world
+  // and could keep their cycle-7 ids; confirm with the publisher.
+  haulingAgreements: UNPUBLISHED,
+  haulingConfig: UNPUBLISHED,
+  agreements: UNPUBLISHED,
+  agreementsOriginal: UNPUBLISHED,
+  // Re-pinned to armature cycle-8, so new ids. `armature_vault` now takes
+  // `acl::Principal` from here too.
+  roles: UNPUBLISHED,
+  rolesOriginal: UNPUBLISHED,
+  agreementRoles: UNPUBLISHED,
+}
+
+/** The {@link CYCLE_8_PACKAGE_IDS} fields the deploy has not filled yet. */
+export function unpublishedCycle8Ids(
+  ids: PackageIds = CYCLE_8_PACKAGE_IDS,
+): (keyof PackageIds)[] {
+  return (Object.keys(ids) as (keyof PackageIds)[]).filter(
+    (k) => ids[k] === UNPUBLISHED,
+  )
+}
+
 export const NETWORK_PRESETS: Record<TriexNetwork, PackageIds> = {
   testnet: STILLNESS_PACKAGE_IDS,
 }

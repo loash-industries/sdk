@@ -245,6 +245,18 @@ export interface CoinCancelOrdersParams extends CoinPoolSelector {
   orderIds: Array<bigint | string>
 }
 
+/**
+ * `coins.cleanExpired` — sweep expired orders off one coin pool (Cycle 8,
+ * permissionless).
+ */
+export interface CoinCleanExpiredOrdersParams extends CoinPoolSelector {
+  /**
+   * Move `u128` order ids, at most 100. Ids not on the book or not yet
+   * expired are skipped, not aborted on.
+   */
+  orderIds: Array<bigint | string>
+}
+
 export interface CoinModifyOrderParams extends CoinCancelOrderParams {
   /** New total quantity: < original, > filled. */
   newQuantity: bigint

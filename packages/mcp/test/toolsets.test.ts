@@ -262,11 +262,15 @@ describe('token budgets', () => {
     // inputs that let an agent trade a shared account by TradeCap, and
     // prepare_account_create_shared (the conventions live in the instructions).
     // +700 for the three Voidwire market reads it brings along.
-    'markets:write': 16_600,
+    // +350: prepare_clean_expired_orders (Cycle 8's permissionless sweep of
+    // expired item orders; measured 16_930).
+    'markets:write': 16_950,
     // +7 indexed coin-pool reads (markets, all resting orders, the tape,
     // metadata, one order, account fills and trades).
     coins: 5_500,
-    'coins:write': 12_300,
+    // +350: prepare_coin_clean_expired_orders (Cycle 8's permissionless
+    // sweep of expired coin orders; measured 12_645).
+    'coins:write': 12_650,
     hauling: 4_000,
     'hauling:write': 8_500,
     // +2: the player list and item variants.

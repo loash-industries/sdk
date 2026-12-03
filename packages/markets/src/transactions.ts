@@ -3,6 +3,7 @@ import type {
   TransactionResult,
   TransactionObjectArgument,
 } from '@mysten/sui/transactions'
+import { TriexClientError, TriexError } from '@trinaryex/core'
 import type { PackageIds, TradingAccountCapKind } from '@trinaryex/core'
 
 // Declared in core next to the account types that embed it.
@@ -16,29 +17,34 @@ export type { TradingAccountCapKind }
  * indexer + fullnode) and composes these into atomic transactions.
  *
  * Every target and argument list is verified against trinary-exchange `main`
- * (cycle 7 + TRIEX-158, `packages/triex/sources`: `trading_account.move`,
- * `multicoin_pool.move`). Cycle 7 renamed the `balance_manager` module to
+ * (`packages/triex/sources`: `trading_account.move`, `multicoin_pool.move`)
+ * on the `cycle-8` branch. Cycle 7 renamed the `balance_manager` module to
  * `trading_account` (`BalanceManager` → `TradingAccount`), made order ids
  * `u128`, and added a shared `&FeePolicy` argument to order placement,
- * cancel, cancel-all, modify, swaps, pool creation and the operator-share
- * claim. `ctx: &TxContext` parameters are implicit and never passed.
+ * cancel, cancel-all, modify, swaps and pool creation. Cycle 8 adds it to
+ * every `trading_account` entry point that creates an account, mints a cap,
+ * makes a proof or moves funds (the package-version gate,
+ * `fee_policy::EPackageVersionDisabled`), and moves the operator-share claim
+ * onto the new `OperatorPayouts` shared object. These signatures do NOT match
+ * the cycle-7 chain. `ctx: &TxContext` parameters are implicit and never
+ * passed.
  */
 
 // ─── Trading account lifecycle ───────────────────────────────────────────────
 
-/** `trading_account::new()` → the new TradingAccount (transfer to self after). */
+/** `trading_account::new(policy)` → the new TradingAccount (transfer to self after). */
 export function newTradingAccount(
   tx: Transaction,
   ids: PackageIds,
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::new`,
-    arguments: [],
+    arguments: [tx.object(ids.triexFeePolicy)],
   })
 }
 
 /**
- * `trading_account::new_with_custom_owner(owner)` → a TradingAccount owned by
+ * `trading_account::new_with_custom_owner(policy, owner)` → a TradingAccount owned by
  * `owner` (owner-only functions then need `owner`'s signature).
  */
 export function newTradingAccountWithOwner(
@@ -48,12 +54,12 @@ export function newTradingAccountWithOwner(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::new_with_custom_owner`,
-    arguments: [tx.pure.address(owner)],
+    arguments: [tx.object(ids.triexFeePolicy), tx.pure.address(owner)],
   })
 }
 
 /**
- * `trading_account::new_with_custom_owner_and_caps(owner)` → the account; a
+ * `trading_account::new_with_custom_owner_and_caps(policy, owner)` → the account; a
  * DepositCap, WithdrawCap and TradeCap are minted and sent to `owner` on-chain
  * (never returned to the caller).
  */
@@ -64,7 +70,7 @@ export function newTradingAccountWithOwnerAndCaps(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::new_with_custom_owner_and_caps`,
-    arguments: [tx.pure.address(owner)],
+    arguments: [tx.object(ids.triexFeePolicy), tx.pure.address(owner)],
   })
 }
 
@@ -107,7 +113,7 @@ export function shareTradingAccount(
 // ─── Capabilities & proofs ───────────────────────────────────────────────────
 
 /**
- * `trading_account::mint_{trade,deposit,withdraw}_cap(bm)` → the new cap
+ * `trading_account::mint_{trade,deposit,withdraw}_cap(bm, policy)` → the new cap
  * (owner-only; at most 1000 live caps per account, `EMaxCapsReached`).
  * Transfer it to whoever should hold it.
  */
@@ -119,7 +125,7 @@ export function mintTradingAccountCap(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::mint_${kind}_cap`,
-    arguments: [bm],
+    arguments: [bm, tx.object(ids.triexFeePolicy)],
   })
 }
 
@@ -141,7 +147,7 @@ export function revokeTradingAccountCap(
 }
 
 /**
- * `trading_account::generate_proof_as_trader(bm, tradeCap)` — a TradeProof
+ * `trading_account::generate_proof_as_trader(bm, policy, tradeCap)` — a TradeProof
  * for a TradeCap holder (`EInvalidTrader` once the cap is revoked).
  */
 export function generateProofAsTrader(
@@ -152,11 +158,11 @@ export function generateProofAsTrader(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::generate_proof_as_trader`,
-    arguments: [bm, tradeCap],
+    arguments: [bm, tx.object(ids.triexFeePolicy), tradeCap],
   })
 }
 
-/** `trading_account::generate_proof_as_owner(bm)` — required before trading. */
+/** `trading_account::generate_proof_as_owner(bm, policy)` — required before trading. */
 export function generateProofAsOwner(
   tx: Transaction,
   ids: PackageIds,
@@ -164,13 +170,13 @@ export function generateProofAsOwner(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::generate_proof_as_owner`,
-    arguments: [bm],
+    arguments: [bm, tx.object(ids.triexFeePolicy)],
   })
 }
 
 // ─── Deposits ────────────────────────────────────────────────────────────────
 
-/** `trading_account::deposit<T>(bm, coin)` — deposit a prepared coin. */
+/** `trading_account::deposit<T>(bm, policy, coin)` — deposit a prepared coin. */
 export function depositCoin(
   tx: Transaction,
   ids: PackageIds,
@@ -181,11 +187,11 @@ export function depositCoin(
   tx.moveCall({
     target: `${ids.triex}::trading_account::deposit`,
     typeArguments: [coinType],
-    arguments: [bm, coin],
+    arguments: [bm, tx.object(ids.triexFeePolicy), coin],
   })
 }
 
-/** `trading_account::deposit_multicoin(bm, object)` — deposit an item Balance. */
+/** `trading_account::deposit_multicoin(bm, policy, object)` — deposit an item Balance. */
 export function depositMulticoinObject(
   tx: Transaction,
   ids: PackageIds,
@@ -194,11 +200,11 @@ export function depositMulticoinObject(
 ): void {
   tx.moveCall({
     target: `${ids.triex}::trading_account::deposit_multicoin`,
-    arguments: [bm, tx.object(itemObjectId)],
+    arguments: [bm, tx.object(ids.triexFeePolicy), tx.object(itemObjectId)],
   })
 }
 
-/** `trading_account::deposit_with_cap<T>(bm, depositCap, coin)`. */
+/** `trading_account::deposit_with_cap<T>(bm, policy, depositCap, coin)`. */
 export function depositCoinWithCap(
   tx: Transaction,
   ids: PackageIds,
@@ -210,11 +216,12 @@ export function depositCoinWithCap(
   tx.moveCall({
     target: `${ids.triex}::trading_account::deposit_with_cap`,
     typeArguments: [coinType],
-    arguments: [bm, depositCap, coin],
+    arguments: [bm, tx.object(ids.triexFeePolicy), depositCap, coin],
   })
 }
 
-/** `trading_account::deposit_multicoin_with_cap(bm, depositCap, balance)`. */
+/** `trading_account::deposit_multicoin_with_cap(bm, policy, depositCap,
+ * balance)`. */
 export function depositMulticoinWithCap(
   tx: Transaction,
   ids: PackageIds,
@@ -224,13 +231,13 @@ export function depositMulticoinWithCap(
 ): void {
   tx.moveCall({
     target: `${ids.triex}::trading_account::deposit_multicoin_with_cap`,
-    arguments: [bm, depositCap, balance],
+    arguments: [bm, tx.object(ids.triexFeePolicy), depositCap, balance],
   })
 }
 
 // ─── Withdrawals ─────────────────────────────────────────────────────────────
 
-/** `trading_account::withdraw<T>(bm, amount)` → coin (partial withdraw). */
+/** `trading_account::withdraw<T>(bm, policy, amount)` → coin (partial withdraw). */
 export function withdrawCoin(
   tx: Transaction,
   ids: PackageIds,
@@ -241,11 +248,11 @@ export function withdrawCoin(
   return tx.moveCall({
     target: `${ids.triex}::trading_account::withdraw`,
     typeArguments: [coinType],
-    arguments: [bm, tx.pure.u64(amount)],
+    arguments: [bm, tx.object(ids.triexFeePolicy), tx.pure.u64(amount)],
   })
 }
 
-/** `trading_account::withdraw_all<T>(bm)` → coin (transfer to self after). */
+/** `trading_account::withdraw_all<T>(bm, policy)` → coin (transfer to self after). */
 export function withdrawAllCoin(
   tx: Transaction,
   ids: PackageIds,
@@ -255,11 +262,12 @@ export function withdrawAllCoin(
   return tx.moveCall({
     target: `${ids.triex}::trading_account::withdraw_all`,
     typeArguments: [coinType],
-    arguments: [bm],
+    arguments: [bm, tx.object(ids.triexFeePolicy)],
   })
 }
 
-/** `trading_account::withdraw_all_multicoin(bm, collectionId, assetId)` → balance. */
+/** `trading_account::withdraw_all_multicoin(bm, policy, collectionId,
+ * assetId)` → balance. */
 export function withdrawAllMulticoin(
   tx: Transaction,
   ids: PackageIds,
@@ -269,12 +277,18 @@ export function withdrawAllMulticoin(
 ): TransactionResult {
   return tx.moveCall({
     target: `${ids.triex}::trading_account::withdraw_all_multicoin`,
-    arguments: [bm, tx.pure.id(collectionId), tx.pure.u64(assetId)],
+    arguments: [
+      bm,
+      tx.object(ids.triexFeePolicy),
+      tx.pure.id(collectionId),
+      tx.pure.u64(assetId),
+    ],
   })
 }
 
 /**
- * `trading_account::withdraw_multicoin(bm, collectionId, assetId, amount)` →
+ * `trading_account::withdraw_multicoin(bm, policy, collectionId, assetId,
+ * amount)` →
  * balance (partial item withdraw; `EMultiCoinBalanceTooLow` when short).
  */
 export function withdrawMulticoin(
@@ -289,6 +303,7 @@ export function withdrawMulticoin(
     target: `${ids.triex}::trading_account::withdraw_multicoin`,
     arguments: [
       bm,
+      tx.object(ids.triexFeePolicy),
       tx.pure.id(collectionId),
       tx.pure.u64(assetId),
       tx.pure.u64(amount),
@@ -296,7 +311,7 @@ export function withdrawMulticoin(
   })
 }
 
-/** `trading_account::withdraw_with_cap<T>(bm, withdrawCap, amount)` → coin. */
+/** `trading_account::withdraw_with_cap<T>(bm, policy, withdrawCap, amount)` → coin. */
 export function withdrawCoinWithCap(
   tx: Transaction,
   ids: PackageIds,
@@ -308,12 +323,17 @@ export function withdrawCoinWithCap(
   return tx.moveCall({
     target: `${ids.triex}::trading_account::withdraw_with_cap`,
     typeArguments: [coinType],
-    arguments: [bm, withdrawCap, tx.pure.u64(amount)],
+    arguments: [
+      bm,
+      tx.object(ids.triexFeePolicy),
+      withdrawCap,
+      tx.pure.u64(amount),
+    ],
   })
 }
 
 /**
- * `trading_account::withdraw_multicoin_with_cap(bm, withdrawCap,
+ * `trading_account::withdraw_multicoin_with_cap(bm, policy, withdrawCap,
  * collectionId, assetId, amount)` → balance.
  */
 export function withdrawMulticoinWithCap(
@@ -329,6 +349,7 @@ export function withdrawMulticoinWithCap(
     target: `${ids.triex}::trading_account::withdraw_multicoin_with_cap`,
     arguments: [
       bm,
+      tx.object(ids.triexFeePolicy),
       withdrawCap,
       tx.pure.id(collectionId),
       tx.pure.u64(assetId),
@@ -336,6 +357,16 @@ export function withdrawMulticoinWithCap(
     ],
   })
 }
+
+// TODO(cycle-8 world port, blocked): everything from here to the order
+// builders still targets world v0 and warehouse_receipts v2 —
+// `receipt::redeem_receipt` / `deposit_for_receipt` and
+// `character::borrow_owner_cap` / `return_owner_cap`. Cycle 8 replaces them
+// with warehouse_receipts `port::check_in` / `port::check_out` (receipt asset
+// ids become `(variant_id << 32) | type_id`) inside
+// `core::entity::borrow_access` / `return_access` on the player's docked ship.
+// That port waits on the Cycle 8 world and warehouse_receipts publishes.
+// Only the `trading_account::deposit_multicoin` leg is Cycle 8 already.
 
 /**
  * `receipt::redeem_receipt(balance, ssu, character, vaultConfig, collection, isOwner)`
@@ -402,7 +433,7 @@ export function sourceItemsFromHangar(
   const receipt = depositHangarReceipt(tx, ids, args)
   tx.moveCall({
     target: `${ids.triex}::trading_account::deposit_multicoin`,
-    arguments: [bm, receipt],
+    arguments: [bm, tx.object(ids.triexFeePolicy), receipt],
   })
 }
 
@@ -675,6 +706,34 @@ export function cancelOrdersItem(
 }
 
 /**
+ * `multicoin_pool::clean_expired_orders<Quote>(pool, policy, vector<u128>,
+ * clock)` → the number of orders removed (Cycle 8). Permissionless: anyone may
+ * sweep expired orders off the book on their owners' behalf. Each owner is
+ * credited as if a taker had expired the order (items or quote back to their
+ * settled balance, a bid's escrow split on cancel terms); the caller receives
+ * nothing. Ids that are not on the book or have not expired are skipped, never
+ * aborted on. At most 100 ids per call (`constants::max_fills`,
+ * `multicoin_pool::ETooManyOrders`). Works while trading is halted. The
+ * proceeds stay settled until `withdrawSettledAmountsPermissionless`.
+ */
+export function cleanExpiredOrdersItem(
+  tx: Transaction,
+  ids: PackageIds,
+  args: { poolId: string; orderIds: bigint[]; quoteCoinType?: string },
+): TransactionResult {
+  return tx.moveCall({
+    target: `${ids.triex}::multicoin_pool::clean_expired_orders`,
+    typeArguments: [args.quoteCoinType ?? ids.credCoinType],
+    arguments: [
+      tx.object(args.poolId),
+      tx.object(ids.triexFeePolicy),
+      tx.pure.vector('u128', args.orderIds),
+      tx.object(ids.clock),
+    ],
+  })
+}
+
+/**
  * `multicoin_pool::modify_order<Quote>(pool, policy, account, proof, orderId, newQuantity, clock)`
  * — reduce a resting order's quantity (newQuantity < original, > filled).
  */
@@ -936,7 +995,7 @@ export function createPermissionlessPoolItem(
 }
 
 /**
- * `multicoin_pool::claim_operator_share<Quote>(pool, policy, registry, clock)`
+ * `multicoin_pool::claim_operator_share<Quote>(pool, payouts, registry, clock)`
  * → `(hubAmount, treasuryAmount)`: pay the hub operator's accrued fee share to
  * the collection's registered beneficiary and the rest to the treasury, into
  * their address balances (triex v3; v1 minted coins).
@@ -948,12 +1007,18 @@ export function claimOperatorShareItem(
   ids: PackageIds,
   args: { poolId: string },
 ): TransactionResult {
+  if (!ids.triexOperatorPayouts) {
+    throw new TriexClientError(
+      TriexError.ValidationFailed,
+      'claim_operator_share needs the Cycle 8 OperatorPayouts object (packageIds.triexOperatorPayouts unset).',
+    )
+  }
   return tx.moveCall({
     target: `${ids.triex}::multicoin_pool::claim_operator_share`,
     typeArguments: [ids.credCoinType],
     arguments: [
       tx.object(args.poolId),
-      tx.object(ids.triexFeePolicy),
+      tx.object(ids.triexOperatorPayouts),
       tx.object(ids.triexRegistry),
       tx.object(ids.clock),
     ],

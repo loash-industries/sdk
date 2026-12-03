@@ -464,6 +464,37 @@ export const coinPrepareTools: ToolDef[] = [
     },
   },
   {
+    name: 'prepare_coin_clean_expired_orders',
+    title: 'Prepare: sweep expired coin orders',
+    description:
+      'Build a permissionless sweep of expired orders (anyone’s) off one coin pool; owners are credited, the sender gets nothing. Unexpired or unknown ids are skipped. Max 100 ids.' +
+      PREPARE_SUFFIX,
+    kind: 'prepare',
+    sdkPath: 'coins.cleanExpired',
+    inputShape: {
+      ...senderShape,
+      ...coinPoolSelectorShape,
+      orderIds: z
+        .array(orderIdSchema)
+        .min(1)
+        .max(100)
+        .describe('Order ids (u128 decimal strings).'),
+    },
+    handler: async (ctx, args) => {
+      const client = ctx.writeClient(args.sender)
+      const pool = await resolvePool(client, args)
+      return prepared(
+        ctx,
+        args.sender,
+        {
+          action: 'coin_clean_expired_orders',
+          params: { ...poolParams(pool), orderIds: args.orderIds },
+        },
+        () => client.coins.cleanExpired({ ...pool, orderIds: args.orderIds }),
+      )
+    },
+  },
+  {
     name: 'prepare_coin_cancel_all_orders',
     title: 'Prepare: cancel all coin orders',
     description:

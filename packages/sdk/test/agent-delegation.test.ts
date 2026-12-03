@@ -82,6 +82,7 @@ function feeSimulation() {
       {
         returnValues: [{ bcs: scheduleBytes(ladder) }, { bcs: u64(900n) }],
       },
+      { returnValues: [{ bcs: u64(901n) }] }, // tx_context::epoch
       { returnValues: [{ bcs: u64(2_000n) }] },
     ],
   }
@@ -332,7 +333,7 @@ describe('trading account resolution', () => {
     ).account.withdrawCurrency()
     expect(listOwnedObjects).toHaveBeenCalled()
     expect(moveCallArgs(captured.tx!, 'trading_account::withdraw_all')).toEqual(
-      [OWNED_BM],
+      [OWNED_BM, IDS.triexFeePolicy],
     )
   })
 
@@ -401,7 +402,7 @@ describe('trader mode — item orders', () => {
     ])
     expect(
       moveCallArgs(tx, 'trading_account::generate_proof_as_trader'),
-    ).toEqual([SHARED_BM, TRADE_CAP])
+    ).toEqual([SHARED_BM, IDS.triexFeePolicy, TRADE_CAP])
     expect(moveCallArgs(tx, 'multicoin_pool::place_limit_order')[2]).toBe(
       SHARED_BM,
     )
@@ -455,8 +456,8 @@ describe('trader mode — item orders', () => {
       'multicoin_pool::place_market_order',
     ])
     expect(
-      moveCallArgs(tx, 'trading_account::deposit_with_cap').slice(0, 2),
-    ).toEqual([SHARED_BM, DEPOSIT_CAP])
+      moveCallArgs(tx, 'trading_account::deposit_with_cap').slice(0, 3),
+    ).toEqual([SHARED_BM, IDS.triexFeePolicy, DEPOSIT_CAP])
     // Coins come from the AGENT's wallet, never the owner's.
     expect(listCoins.mock.calls[0][0]).toMatchObject({ owner: AGENT })
   })

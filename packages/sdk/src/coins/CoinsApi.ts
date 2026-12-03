@@ -27,6 +27,7 @@ import type {
   CoinBalancesParams,
   CoinCancelOrderParams,
   CoinCancelOrdersParams,
+  CoinCleanExpiredOrdersParams,
   CoinClaimSettledParams,
   CoinDepositParams,
   CoinInfo,
@@ -81,6 +82,8 @@ import {
   cancelAllCoinOrders,
   cancelCoinOrder,
   cancelCoinOrders,
+  cleanExpiredCoinOrders,
+  MAX_CLEAN_EXPIRED_ORDERS,
   createPermissionlessCoinPool,
   currencyObjectId,
   modifyCoinOrder,
@@ -820,6 +823,34 @@ export class CoinsApi extends CoinsReadApi {
     return this.withAccountTx(params, (tx, pool, account, proof) =>
       cancelCoinOrders(tx, this.c.ids, { ...pool, account, proof, orderIds }),
     )
+  }
+
+  /**
+   * Sweep expired orders off one coin pool (`pool::clean_expired_orders`,
+   * Cycle 8). Permissionless: the orders may belong to anyone and no trading
+   * account is needed — each owner is credited as if a taker had expired the
+   * order and the signer receives nothing. Ids that are not on the book or
+   * have not expired are skipped. Works while trading is halted. Owners then
+   * claim with `claimSettled`.
+   * @throws `ValidationFailed` (no ids, or more than 100); `ExecutorRequired`;
+   *   `PoolNotFound`; `TransactionFailed`.
+   */
+  async cleanExpired(params: CoinCleanExpiredOrdersParams): Promise<TxResult> {
+    if (
+      params.orderIds.length === 0 ||
+      params.orderIds.length > MAX_CLEAN_EXPIRED_ORDERS
+    ) {
+      throw new TriexClientError(
+        TriexError.ValidationFailed,
+        `cleanExpired takes 1 to ${MAX_CLEAN_EXPIRED_ORDERS} order ids per call (got ${params.orderIds.length}).`,
+      )
+    }
+    const orderIds = params.orderIds.map(parseOrderId)
+    const executor = this.c.requireExecutor()
+    const pool = await this.resolvePool(params)
+    const tx = new Transaction()
+    cleanExpiredCoinOrders(tx, this.c.ids, { ...pool, orderIds })
+    return toTxResult(await executeAndNormalize(executor, tx))
   }
 
   /** Cancel every order the account rests in this pool (no-op when none). */

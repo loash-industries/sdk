@@ -8,6 +8,7 @@ import { jest } from '@jest/globals'
 import { bcs } from '@mysten/sui/bcs'
 import { fromBase64 } from '@mysten/sui/utils'
 import type { Transaction } from '@mysten/sui/transactions'
+import type { PackageIds } from '@trinaryex/core'
 
 import { TriexClient } from '../src/TriexClient'
 import {
@@ -105,8 +106,8 @@ const u64 = (n: bigint) => bcs.u64().serialize(n).toBytes()
 /**
  * A `simulateTransaction` result for `getPoolTradingFees`' view calls:
  * pool_fee_class, pool_fee_schedule, pool_fee_schedule_next,
- * cancel_retention_bps [, trade_params_for_account, account_fee_tier,
- * account_fee_turnover].
+ * tx_context::epoch, cancel_retention_bps [, trade_params_for_account,
+ * account_fee_tier, account_fee_turnover].
  */
 function feeSimulation(opts?: {
   schedule?: Array<[bigint, bigint, bigint]>
@@ -124,6 +125,7 @@ function feeSimulation(opts?: {
         { bcs: u64(opts?.nextEpoch ?? 900n) },
       ],
     },
+    { returnValues: [{ bcs: u64(901n) }] },
     { returnValues: [{ bcs: u64(2_000n) }] },
   ]
   if (opts?.account) {
@@ -249,7 +251,11 @@ const bmPage = (id: string | null) => ({
   objects: id ? [{ objectId: id }] : [],
 })
 
-function client(suiClient: any, executor: any) {
+function client(
+  suiClient: any,
+  executor: any,
+  packageIds?: Partial<PackageIds>,
+) {
   return new TriexClient({
     suiClient,
     apiKey: 'k',
@@ -257,6 +263,7 @@ function client(suiClient: any, executor: any) {
     gateway: 'triex' as const,
     address: OWNER,
     executor,
+    ...(packageIds ? { packageIds } : {}),
   })
 }
 
@@ -991,10 +998,10 @@ describe('account.withdrawItems (partial)', () => {
       'trading_account::withdraw_all_multicoin',
       'receipt::redeem_receipt',
     ])
-    // withdraw_multicoin(bm, collection_id: ID, asset_id, amount)
+    // withdraw_multicoin(bm, policy, collection_id: ID, asset_id, amount)
     expect(
       moveCallArgs(captured.tx!, 'trading_account::withdraw_multicoin'),
-    ).toEqual([BM_ID, 'pure:32', 'pure:8', 'pure:8'])
+    ).toEqual([BM_ID, IDS.triexFeePolicy, 'pure:32', 'pure:8', 'pure:8'])
     expect(pureU64s(captured.tx!)).toEqual([70810n, 4n, 92422n])
   })
 
@@ -1042,7 +1049,7 @@ describe('account caps', () => {
     ])
     expect(
       moveCallArgs(captured.tx!, 'trading_account::mint_deposit_cap'),
-    ).toEqual([BM_ID])
+    ).toEqual([BM_ID, IDS.triexFeePolicy])
     expect(res.capId).toBe(CAP)
   })
 
@@ -1133,6 +1140,7 @@ describe('orders.fees', () => {
       'multicoin_pool::pool_fee_class',
       'multicoin_pool::pool_fee_schedule',
       'multicoin_pool::pool_fee_schedule_next',
+      'tx_context::epoch',
       'fee_policy::cancel_retention_bps',
       'multicoin_pool::trade_params_for_account',
       'multicoin_pool::account_fee_tier',
@@ -1180,7 +1188,8 @@ describe('orders.fees', () => {
     })
     const fees = await ro.orders.fees({ poolId: POOL })
     expect(fees.account).toBeNull()
-    expect(commandNames(simulated.transaction)).toHaveLength(4)
+    // class, ladder, staged ladder, epoch, retention — no account views.
+    expect(commandNames(simulated.transaction)).toHaveLength(5)
   })
 
   it('surfaces a failed simulation as TransactionFailed', async () => {
@@ -1254,6 +1263,53 @@ describe('orders.cancelMany', () => {
   })
 })
 
+describe('orders.cleanExpired', () => {
+  it('sweeps by pool id with clean_expired_orders — no trading account, no proof', async () => {
+    const listOwnedObjects = jest.fn(() => bmPage(BM_ID))
+    const sui = fakeSuiClient({ listOwnedObjects })
+    const { executor, captured } = captureExecutor()
+    await client(sui, executor).orders.cleanExpired({
+      poolId: POOL,
+      orderIds: ['42', 7n],
+    })
+    expect(commandNames(captured.tx!)).toEqual([
+      'multicoin_pool::clean_expired_orders',
+    ])
+    // clean_expired_orders(pool, policy, order_ids, clock)
+    expect(
+      moveCallArgs(captured.tx!, 'multicoin_pool::clean_expired_orders'),
+    ).toEqual([POOL, IDS.triexFeePolicy, 'pure:33', CLOCK])
+    expect(listOwnedObjects).not.toHaveBeenCalled()
+  })
+
+  it('resolves the pool from hub + item', async () => {
+    routeFetch([VAULT_ROUTE, RESOLVE_ROUTE])
+    const { executor, captured } = captureExecutor()
+    await client(fakeSuiClient({}), executor).orders.cleanExpired({
+      storageUnitId: HEX,
+      assetId: '70810',
+      orderIds: ['1'],
+    })
+    expect(
+      moveCallArgs(captured.tx!, 'multicoin_pool::clean_expired_orders')[0],
+    ).toBe(POOL)
+  })
+
+  it('rejects no ids, more than 100, or a malformed id before building', async () => {
+    const { executor } = captureExecutor()
+    const tooMany = Array.from({ length: 101 }, (_, i) => BigInt(i))
+    for (const orderIds of [[], tooMany, ['nope']]) {
+      await expect(
+        client(fakeSuiClient({}), executor).orders.cleanExpired({
+          poolId: POOL,
+          orderIds,
+        }),
+      ).rejects.toMatchObject({ code: TriexError.ValidationFailed })
+    }
+    expect(executor).not.toHaveBeenCalled()
+  })
+})
+
 // ─── market.createPool / market.claimOperatorShare ───────────────────────────
 
 describe('market.createPool', () => {
@@ -1304,20 +1360,23 @@ describe('market.createPool', () => {
 })
 
 describe('market.claimOperatorShare', () => {
+  const PAYOUTS = '0x' + 'd9'.repeat(32)
   it('batches one claim per pool', async () => {
     const other = '0x' + '20'.repeat(32)
     const { executor, captured } = captureExecutor()
-    await client(fakeSuiClient({}), executor).market.claimOperatorShare({
+    await client(fakeSuiClient({}), executor, {
+      triexOperatorPayouts: PAYOUTS,
+    }).market.claimOperatorShare({
       poolIds: [POOL, other],
     })
     expect(commandNames(captured.tx!)).toEqual([
       'multicoin_pool::claim_operator_share',
       'multicoin_pool::claim_operator_share',
     ])
-    // claim_operator_share(pool, policy, registry, clock)
+    // Cycle 8: claim_operator_share(pool, payouts, registry, clock).
     expect(
       moveCallArgs(captured.tx!, 'multicoin_pool::claim_operator_share'),
-    ).toEqual([POOL, IDS.triexFeePolicy, IDS.triexRegistry, CLOCK])
+    ).toEqual([POOL, PAYOUTS, IDS.triexRegistry, CLOCK])
   })
 
   it('rejects an empty pool list', async () => {
@@ -1327,6 +1386,16 @@ describe('market.claimOperatorShare', () => {
         poolIds: [],
       }),
     ).rejects.toMatchObject({ code: TriexError.ValidationFailed })
+  })
+
+  it('refuses on a network without the Cycle 8 OperatorPayouts object', async () => {
+    const { executor } = captureExecutor()
+    await expect(
+      client(fakeSuiClient({}), executor).market.claimOperatorShare({
+        poolIds: [POOL],
+      }),
+    ).rejects.toMatchObject({ code: TriexError.ValidationFailed })
+    expect(executor).not.toHaveBeenCalled()
   })
 })
 

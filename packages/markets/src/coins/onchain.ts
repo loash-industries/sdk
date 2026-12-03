@@ -12,7 +12,7 @@ import {
   TriexError,
   COIN_ORDER_STATUS,
 } from '@trinaryex/core'
-import { serializeBalanceKey } from '../onchain'
+import { currentEpoch, serializeBalanceKey } from '../onchain'
 import type { PackageIds, CoinBookOrder } from '@trinaryex/core'
 import {
   coinPoolView,
@@ -448,7 +448,8 @@ export interface CoinTradeParams {
 /**
  * Entry-rung rates, the staged schedule, cancel retention, and (optionally)
  * one account's tier — a single simulation of `pool_trade_params`,
- * `pool_fee_schedule_next`, `pool_fee_class` → `fee_policy::cancel_retention_bps`,
+ * `pool_fee_schedule_next`, `pool_fee_class` → `fee_policy::cancel_retention_bps`
+ * (at the current epoch),
  * and the `*_for_account` views.
  */
 export async function fetchCoinTradeParams(
@@ -465,16 +466,16 @@ export async function fetchCoinTradeParams(
   const [feeClass] = coinPoolView(tx, ids, 'pool_fee_class', pool) // 2
   tx.moveCall({
     target: `${ids.triex}::fee_policy::cancel_retention_bps`,
-    arguments: [policy, feeClass],
-  }) // 3
+    arguments: [policy, feeClass, currentEpoch(tx) /* 3 */],
+  }) // 4
   if (tradingAccountId) {
     const account = tx.object(tradingAccountId)
     coinPoolView(tx, ids, 'trade_params_for_account', pool, () => [
       policy,
       account,
-    ]) // 4
-    coinPoolView(tx, ids, 'account_fee_tier', pool, () => [policy, account]) // 5
-    coinPoolView(tx, ids, 'account_fee_turnover', pool, () => [account]) // 6
+    ]) // 5
+    coinPoolView(tx, ids, 'account_fee_tier', pool, () => [policy, account]) // 6
+    coinPoolView(tx, ids, 'account_fee_turnover', pool, () => [account]) // 7
   }
   const out = await simulateOrThrow(suiClient, tx, 'pool fee views', sender)
   const u64 = (b: Uint8Array) => BigInt(bcs.u64().parse(b))
@@ -490,13 +491,13 @@ export async function fetchCoinTradeParams(
       makerFee: nextEntry ? BigInt(nextEntry.maker_fee) : u64(out[0][1]),
       effectiveEpoch: u64(out[1][1]),
     },
-    cancelRetentionBps: u64(out[3][0]),
+    cancelRetentionBps: u64(out[4][0]),
     account: tradingAccountId
       ? {
-          takerFee: u64(out[4][0]),
-          makerFee: u64(out[4][1]),
-          tier: u64(out[5][0]),
-          turnover: BigInt(bcs.u128().parse(out[6][0])),
+          takerFee: u64(out[5][0]),
+          makerFee: u64(out[5][1]),
+          tier: u64(out[6][0]),
+          turnover: BigInt(bcs.u128().parse(out[7][0])),
         }
       : null,
   }

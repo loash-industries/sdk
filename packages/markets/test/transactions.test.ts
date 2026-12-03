@@ -2,13 +2,14 @@
  * Builder-level tests for the low-level PTB builders that have no facade
  * method (swaps, cap-gated deposits/withdrawals, alternative constructors,
  * permissionless maintenance): each pins the Move target, type arguments and
- * argument order against the trinary-exchange `main` signatures.
+ * argument order against the trinary-exchange `cycle-8` signatures.
  */
 import { fromBase64 } from '@mysten/sui/utils'
 import { Transaction } from '@mysten/sui/transactions'
 
 import { STILLNESS_PACKAGE_IDS } from '@trinaryex/core'
 import * as t from '../src/transactions'
+import * as ct from '../src/coins/transactions'
 
 const IDS = STILLNESS_PACKAGE_IDS
 const POOL = '0x' + '10'.repeat(32)
@@ -41,47 +42,128 @@ const fresh = () => {
 }
 
 describe('trading account builders', () => {
-  it('new_with_custom_owner(_and_caps) take the owner address', () => {
+  // Cycle 8: every trading_account entry point that creates an account, mints
+  // a cap, makes a proof or moves funds takes `&FeePolicy` (the version gate)
+  // — first for the `new*` family, second (after the account) for the rest.
+  const FP = IDS.triexFeePolicy
+
+  it('new / new_with_custom_owner(_and_caps): (policy[, owner])', () => {
     const { tx } = fresh()
+    t.newTradingAccount(tx, IDS)
     t.newTradingAccountWithOwner(tx, IDS, OWNER)
     t.newTradingAccountWithOwnerAndCaps(tx, IDS, OWNER)
     expect(calls(tx)).toEqual([
+      { target: 'trading_account::new', typeArgs: [], args: [FP] },
       {
         target: 'trading_account::new_with_custom_owner',
         typeArgs: [],
-        args: ['pure:32'],
+        args: [FP, 'pure:32'],
       },
       {
         target: 'trading_account::new_with_custom_owner_and_caps',
         typeArgs: [],
-        args: ['pure:32'],
+        args: [FP, 'pure:32'],
       },
     ])
   })
 
-  it('mints each cap kind from the account', () => {
+  it('mint_{trade,deposit,withdraw}_cap(account, policy)', () => {
     const { tx, bm } = fresh()
     for (const kind of ['trade', 'deposit', 'withdraw'] as const) {
       t.mintTradingAccountCap(tx, IDS, bm, kind)
     }
-    expect(calls(tx).map((c) => c.target)).toEqual([
-      'trading_account::mint_trade_cap',
-      'trading_account::mint_deposit_cap',
-      'trading_account::mint_withdraw_cap',
-    ])
+    expect(calls(tx)).toEqual(
+      ['trade', 'deposit', 'withdraw'].map((kind) => ({
+        target: `trading_account::mint_${kind}_cap`,
+        typeArgs: [],
+        args: [BM, FP],
+      })),
+    )
   })
 
-  it('generate_proof_as_trader(account, tradeCap)', () => {
-    const { tx, bm, cap } = fresh()
-    t.generateProofAsTrader(tx, IDS, bm, cap)
+  it('revoke_trade_cap(account, &capId) is unchanged — no policy', () => {
+    const { tx, bm } = fresh()
+    t.revokeTradingAccountCap(tx, IDS, bm, CAP)
     expect(calls(tx)[0]).toEqual({
-      target: 'trading_account::generate_proof_as_trader',
+      target: 'trading_account::revoke_trade_cap',
       typeArgs: [],
-      args: [BM, CAP],
+      args: [BM, 'pure:32'],
     })
   })
 
-  it('cap-gated deposits and withdrawals', () => {
+  it('register_trading_account(account, registry) is unchanged — no policy', () => {
+    const { tx, bm } = fresh()
+    t.registerTradingAccount(tx, IDS, bm)
+    expect(calls(tx)[0]).toEqual({
+      target: 'trading_account::register_trading_account',
+      typeArgs: [],
+      args: [BM, IDS.triexRegistry],
+    })
+  })
+
+  it('generate_proof_as_owner(account, policy) / _as_trader(account, policy, tradeCap)', () => {
+    const { tx, bm, cap } = fresh()
+    t.generateProofAsOwner(tx, IDS, bm)
+    t.generateProofAsTrader(tx, IDS, bm, cap)
+    expect(calls(tx)).toEqual([
+      {
+        target: 'trading_account::generate_proof_as_owner',
+        typeArgs: [],
+        args: [BM, FP],
+      },
+      {
+        target: 'trading_account::generate_proof_as_trader',
+        typeArgs: [],
+        args: [BM, FP, CAP],
+      },
+    ])
+  })
+
+  it('owner deposits and withdrawals: (account, policy, ...)', () => {
+    const { tx, bm } = fresh()
+    const coin = tx.object('0x' + 'c0'.repeat(32))
+    const ITEM = '0x' + 'c4'.repeat(32)
+    t.depositCoin(tx, IDS, bm, coin)
+    t.depositMulticoinObject(tx, IDS, bm, ITEM)
+    t.withdrawCoin(tx, IDS, bm, 5n)
+    t.withdrawAllCoin(tx, IDS, bm)
+    t.withdrawAllMulticoin(tx, IDS, bm, COLLECTION, 70810n)
+    t.withdrawMulticoin(tx, IDS, bm, COLLECTION, 70810n, 3n)
+    expect(calls(tx)).toEqual([
+      {
+        target: 'trading_account::deposit',
+        typeArgs: [IDS.credCoinType],
+        args: [BM, FP, '0x' + 'c0'.repeat(32)],
+      },
+      {
+        target: 'trading_account::deposit_multicoin',
+        typeArgs: [],
+        args: [BM, FP, ITEM],
+      },
+      {
+        target: 'trading_account::withdraw',
+        typeArgs: [IDS.credCoinType],
+        args: [BM, FP, 'pure:8'],
+      },
+      {
+        target: 'trading_account::withdraw_all',
+        typeArgs: [IDS.credCoinType],
+        args: [BM, FP],
+      },
+      {
+        target: 'trading_account::withdraw_all_multicoin',
+        typeArgs: [],
+        args: [BM, FP, 'pure:32', 'pure:8'],
+      },
+      {
+        target: 'trading_account::withdraw_multicoin',
+        typeArgs: [],
+        args: [BM, FP, 'pure:32', 'pure:8', 'pure:8'],
+      },
+    ])
+  })
+
+  it('cap-gated deposits and withdrawals: (account, policy, cap, ...)', () => {
     const { tx, bm, cap } = fresh()
     const coin = tx.object('0x' + 'c0'.repeat(32))
     const bal = tx.object('0x' + 'c3'.repeat(32))
@@ -93,22 +175,22 @@ describe('trading account builders', () => {
       {
         target: 'trading_account::deposit_with_cap',
         typeArgs: [IDS.credCoinType],
-        args: [BM, CAP, '0x' + 'c0'.repeat(32)],
+        args: [BM, FP, CAP, '0x' + 'c0'.repeat(32)],
       },
       {
         target: 'trading_account::deposit_multicoin_with_cap',
         typeArgs: [],
-        args: [BM, CAP, '0x' + 'c3'.repeat(32)],
+        args: [BM, FP, CAP, '0x' + 'c3'.repeat(32)],
       },
       {
         target: 'trading_account::withdraw_with_cap',
         typeArgs: [IDS.credCoinType],
-        args: [BM, CAP, 'pure:8'],
+        args: [BM, FP, CAP, 'pure:8'],
       },
       {
         target: 'trading_account::withdraw_multicoin_with_cap',
         typeArgs: [],
-        args: [BM, CAP, 'pure:32', 'pure:8', 'pure:8'],
+        args: [BM, FP, CAP, 'pure:32', 'pure:8', 'pure:8'],
       },
     ])
   })
@@ -208,6 +290,43 @@ describe('item pool builders', () => {
     ])
   })
 
+  it('claim_operator_share(pool, payouts, registry, clock) — OperatorPayouts, not FeePolicy', () => {
+    const { tx } = fresh()
+    const PAYOUTS = '0x' + 'd9'.repeat(32)
+    t.claimOperatorShareItem(
+      tx,
+      { ...IDS, triexOperatorPayouts: PAYOUTS },
+      { poolId: POOL },
+    )
+    expect(calls(tx)[0]).toEqual({
+      target: 'multicoin_pool::claim_operator_share',
+      typeArgs: [IDS.credCoinType],
+      args: [POOL, PAYOUTS, IDS.triexRegistry, CLOCK],
+    })
+  })
+
+  it('claim_operator_share refuses without the OperatorPayouts id', () => {
+    const { tx } = fresh()
+    expect(() =>
+      t.claimOperatorShareItem(
+        tx,
+        { ...IDS, triexOperatorPayouts: undefined },
+        { poolId: POOL },
+      ),
+    ).toThrow(/triexOperatorPayouts/)
+  })
+
+  it('clean_expired_orders(pool, policy, vector<u128>, clock) — permissionless', () => {
+    const { tx } = fresh()
+    t.cleanExpiredOrdersItem(tx, IDS, { poolId: POOL, orderIds: [1n, 2n] })
+    expect(calls(tx)[0]).toEqual({
+      target: 'multicoin_pool::clean_expired_orders',
+      typeArgs: [IDS.credCoinType],
+      // vector<u128> of two: 1-byte length + 2 × 16 bytes.
+      args: [POOL, IDS.triexFeePolicy, 'pure:33', CLOCK],
+    })
+  })
+
   it('update_pool_allowed_versions(pool, registry)', () => {
     const { tx } = fresh()
     t.updatePoolAllowedVersionsItem(tx, IDS, { poolId: POOL })
@@ -220,5 +339,24 @@ describe('item pool builders', () => {
 
   it('pins the on-chain pool creation fee (constants::pool_creation_fee)', () => {
     expect(t.POOL_CREATION_FEE).toBe(500n * 1_000_000n)
+  })
+})
+
+describe('coin pool builders', () => {
+  it('clean_expired_orders<Base, Quote>(pool, vector<u128>, clock) — no policy', () => {
+    const tx = new Transaction()
+    const BASE = '0x2::sui::SUI'
+    ct.cleanExpiredCoinOrders(tx, IDS, {
+      poolId: POOL,
+      baseCoinType: BASE,
+      quoteCoinType: IDS.credCoinType,
+      orderIds: [7n],
+    })
+    expect(calls(tx)[0]).toEqual({
+      target: 'pool::clean_expired_orders',
+      typeArgs: [BASE, IDS.credCoinType],
+      args: [POOL, 'pure:17', CLOCK],
+    })
+    expect(ct.MAX_CLEAN_EXPIRED_ORDERS).toBe(100)
   })
 })

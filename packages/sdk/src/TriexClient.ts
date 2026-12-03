@@ -27,6 +27,8 @@ import {
   cancelAllOrdersItem,
   cancelOrderItem,
   cancelOrdersItem,
+  cleanExpiredOrdersItem,
+  MAX_CLEAN_EXPIRED_ORDERS,
   claimOperatorShareItem,
   createPermissionlessPoolItem,
   depositCoin,
@@ -83,6 +85,7 @@ import type {
   CancelAllOrdersParams,
   CancelOrderParams,
   CancelOrdersParams,
+  CleanExpiredOrdersParams,
   ClaimOperatorShareParams,
   ClaimSettledParams,
   CreatePoolParams,
@@ -714,6 +717,20 @@ function parseOrderId(orderId: bigint | string): bigint {
     )
   }
   return id
+}
+
+/**
+ * @internal — `clean_expired_orders` takes 1..=`MAX_CLEAN_EXPIRED_ORDERS` ids
+ * (`constants::max_fills`); more aborts `ETooManyOrders` on-chain.
+ */
+function validateCleanExpiredIds(orderIds: (bigint | string)[]): bigint[] {
+  if (orderIds.length === 0 || orderIds.length > MAX_CLEAN_EXPIRED_ORDERS) {
+    throw new TriexClientError(
+      TriexError.ValidationFailed,
+      `cleanExpired takes 1 to ${MAX_CLEAN_EXPIRED_ORDERS} order ids per call (got ${orderIds.length}).`,
+    )
+  }
+  return orderIds.map(parseOrderId)
 }
 
 /** @internal */
@@ -2119,6 +2136,28 @@ class OrdersApi {
     const proof = this.c.tradeProof(tx, bm)
     cancelOrdersItem(tx, this.c.ids, { poolId, bm, proof, orderIds })
     return execute()
+  }
+
+  /**
+   * Sweep expired orders off one item pool (`clean_expired_orders`, Cycle 8).
+   * Permissionless: the orders may belong to anyone and no trading account is
+   * needed — each owner is credited as if a taker had expired the order
+   * (principal back to their settled balance, a bid's escrowed maker fee split
+   * on cancel terms) and the signer receives nothing. Ids that are not on the
+   * book or have not expired are skipped, so the call succeeds even when
+   * another sweeper got there first. Works while trading is halted. Owners
+   * then claim with `account.claimSettled`.
+   * @throws `ValidationFailed` (no ids, or more than 100); `ExecutorRequired`;
+   *   `HubNotFound` | `PoolNotFound` when resolving by hub + item;
+   *   `TransactionFailed`.
+   */
+  async cleanExpired(params: CleanExpiredOrdersParams): Promise<TxResult> {
+    const orderIds = validateCleanExpiredIds(params.orderIds)
+    const executor = this.c.requireExecutor()
+    const poolId = await this.c.resolveItemPoolId(params)
+    const tx = new Transaction()
+    cleanExpiredOrdersItem(tx, this.c.ids, { poolId, orderIds })
+    return toTxResult(await executeAndNormalize(executor, tx))
   }
 
   /**
