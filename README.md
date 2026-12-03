@@ -274,6 +274,21 @@ whether the abort was `resolved`, came from a dependency package
 | `TransactionFailed` | on-chain abort (message carries the translated reason) | act on the message |
 | `AddressRequired` / `ExecutorRequired` / `ApiKeyRequired` / `ValidationFailed` | client-side config/input problems | fix locally |
 
+### Naming your bot
+
+Outside browsers, every read carries an `x-triex-client` header naming the
+software that made it (`@trinaryex/sdk` by default). Add your own name so
+usage can be told apart from other scripts on the same key:
+
+```ts
+import { setClientName } from '@trinaryex/sdk'
+setClientName('my-hauler/1.2') // → x-triex-client: my-hauler/1.2 @trinaryex/sdk
+```
+
+It is process-wide, carries nothing about you or your key, and is never sent
+from a browser (a custom header would make every read a CORS preflight). The
+MCP server names itself `@trinaryex/mcp/<version>`.
+
 ## API surface
 
 | Group | Methods |

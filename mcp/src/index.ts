@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
+import { setClientName } from '@trinaryex/sdk'
 import { createServer as createHttpsServer } from 'node:https'
 import { createApp } from './http.js'
 import { loadConfig } from './env.js'
@@ -9,6 +10,8 @@ import { packageVersion } from './version.js'
 
 function main(): void {
   const config = loadConfig()
+  // Every upstream read this server makes says it came through the MCP.
+  setClientName(`@trinaryex/mcp/${packageVersion()}`)
   const app = createApp(config)
   const tools = toolsForMode(config.mode).map((t) => t.name)
 

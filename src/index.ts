@@ -11,6 +11,7 @@ export type {
   WorldApi,
 } from './TriexClient'
 export { ReadOnlyClient } from './ReadOnlyClient'
+export { setClientName, getClientName } from './clientIdentity'
 export { OrgsApi } from './armature/OrgsApi'
 export { OrgHandle } from './armature/OrgClient'
 export type { OrgHandleDeps, RunOutcome } from './armature/OrgClient'
