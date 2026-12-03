@@ -1,4 +1,10 @@
-import { STILLNESS_PACKAGE_IDS, resolvePackageIds } from '../src/config'
+import {
+  CYCLE_8_PACKAGE_IDS,
+  NETWORK_PRESETS,
+  STILLNESS_PACKAGE_IDS,
+  resolvePackageIds,
+  unpublishedCycle8Ids,
+} from '../src/config'
 
 /**
  * Pins the testnet preset to the cycle-7 deployment (`testnet_stillness`) as
@@ -76,5 +82,31 @@ describe('testnet preset (cycle 7)', () => {
     expect(
       resolvePackageIds('testnet', { triexFeePolicy: '0xfee' }).triexFeePolicy,
     ).toBe('0xfee')
+  })
+})
+
+describe('Cycle 8 placeholder ids', () => {
+  it('keeps the cycle-7 ids as the default until the Cycle 8 publish', () => {
+    expect(NETWORK_PRESETS.testnet).toBe(STILLNESS_PACKAGE_IDS)
+    // Cycle 7 has no OperatorPayouts object.
+    expect(STILLNESS_PACKAGE_IDS.triexOperatorPayouts).toBeUndefined()
+  })
+
+  it('names every PackageIds field, leaving only carried-over ids filled', () => {
+    expect(Object.keys(CYCLE_8_PACKAGE_IDS).sort()).toEqual(
+      expect.arrayContaining(Object.keys(STILLNESS_PACKAGE_IDS).sort()),
+    )
+    expect(CYCLE_8_PACKAGE_IDS).toHaveProperty('triexOperatorPayouts')
+    const filled = Object.keys(CYCLE_8_PACKAGE_IDS).filter(
+      (k) => !unpublishedCycle8Ids().includes(k as never),
+    )
+    expect(filled.sort()).toEqual(['clock', 'credCoinType', 'multicoin'])
+  })
+
+  it('reports nothing missing once every id is filled', () => {
+    const filled = Object.fromEntries(
+      Object.keys(CYCLE_8_PACKAGE_IDS).map((k) => [k, '0x1']),
+    ) as unknown as typeof CYCLE_8_PACKAGE_IDS
+    expect(unpublishedCycle8Ids(filled)).toEqual([])
   })
 })

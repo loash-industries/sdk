@@ -31,6 +31,7 @@ const CapabilityVaultBcs = bcs.struct('CapabilityVault', {
       }),
     ),
   }),
+  min_version: bcs.u64(),
 })
 
 const hex = (pair: string) => `0x${pair.repeat(32)}`
@@ -92,6 +93,7 @@ function harness() {
       cap_types: { contents: [] },
       cap_ids: { contents: [CAP] },
       ids_by_type: { contents: [{ key: T, value: [CAP] }] },
+      min_version: 1n,
     }).toBytes(),
   })
   const chain = mockOuChain(

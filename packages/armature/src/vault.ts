@@ -10,29 +10,70 @@ import { findOwnedItemReceipts } from '@trinaryex/markets'
 import type { PackageIds, VaultPrincipal, VaultRole } from '@trinaryex/core'
 
 /**
- * Shared storage — cycle-7 `armature_vault::ou_receipt_vault`, the
- * per-(storage unit, organization) `OuReceiptVault` where an organization
- * parks warehouse receipts.
+ * Shared storage — Cycle 8 `armature_vault::ou_receipt_vault`, the
+ * per-(storage unit, registrant organization, anchor organization)
+ * `OuReceiptVault` where an organization parks warehouse receipts.
  *
- * The registry is keyed by BOTH the storage unit and the registering
- * organization, which is the single most important thing to get right here:
- * there is no such thing as "the vault at this hub". Anyone on an OU's board
- * can register a vault at any SSU, so resolving by storage unit alone will
- * happily hand back a stranger's vault. Every lookup takes both halves.
+ * The registry is keyed by the storage unit, the registering organization AND
+ * the vault's anchor, which is the single most important thing to get right
+ * here: there is no such thing as "the vault at this hub". Anyone on an OU's
+ * board can register a vault at any SSU, so resolving by storage unit alone
+ * will happily hand back a stranger's vault. Every lookup takes all three.
  *
- * Being keyed under an organization also does not mean that organization
- * controls the vault — `edit` principals are independent of the registrant by
- * design, so read the ACL rather than inferring authority from the key.
+ * The anchor (Cycle 8) is the OU that is always on `edit` and can never be
+ * revoked; only acting through it can the vault be re-keyed or retired. Look a
+ * vault up with the anchor you TRUST (for a members vault, the officers unit),
+ * so a vault anchored to anyone else is never found. Other `edit` principals
+ * are independent of the registrant, so read the ACL rather than inferring
+ * authority from the key.
+ *
+ * `acl::Principal` lives in the `roles` package from Cycle 8 (it was
+ * `armature_vault::acl` before), so principal builders take the roles ids.
+ *
+ * TODO(cycle-8 world port): `initialize_ou_vault` still takes the world-v0
+ * `&StorageUnit` on armature-vault `cycle-8` and reads the old
+ * `VaultConfig.storage_unit_id`. Expect `storage_unit` → `Entity` once the
+ * contract is rebuilt against the Cycle 8 world; the SDK keeps the
+ * `StorageUnit` argument until then.
  */
 
 /** Module path of the receipt vault inside `armature_vault`. */
 const MODULE = 'ou_receipt_vault'
 
-/** `ou_receipt_vault::VaultKey { storage_unit_id: ID, registrant_ou_id: ID }`. */
+/**
+ * `ou_receipt_vault::VaultKey { storage_unit_id: ID, registrant_ou_id: ID,
+ * anchor_ou_id: ID }` (Cycle 8 added the anchor).
+ */
 export const VaultKeyBcs = bcs.struct('VaultKey', {
   storage_unit_id: bcs.Address,
   registrant_ou_id: bcs.Address,
+  anchor_ou_id: bcs.Address,
 })
+
+/**
+ * The `roles` package that defines `acl::Principal`: the current id for the
+ * constructor calls and the original id for the `Principal` type tag.
+ */
+export interface RolesPackage {
+  roles: string
+  /** Defaults to `roles` (right while it has never been upgraded). */
+  rolesOriginal?: string
+}
+
+/**
+ * The `roles` ids from a `PackageIds`.
+ * @throws `ValidationFailed` when `roles` is unset — Cycle 8 shared storage
+ *   builds its principals there.
+ */
+export function rolesPackage(ids: PackageIds): Required<RolesPackage> {
+  if (!ids.roles) {
+    throw new TriexClientError(
+      TriexError.ValidationFailed,
+      'Shared-storage principals are built by the roles package (packageIds.roles unset).',
+    )
+  }
+  return { roles: ids.roles, rolesOriginal: ids.rolesOriginal ?? ids.roles }
+}
 
 /** `multicoin::Balance { id, collection, asset_id, amount }`. */
 const MultiCoinBalanceBcs = bcs.struct('MultiCoinBalance', {
@@ -53,8 +94,9 @@ export function toStorageUnitId(value: string): string {
 // ─── Reads ──────────────────────────────────────────────────────────────────
 
 /**
- * Resolve the vault an organization registered at a storage unit, or null when
- * it has none there.
+ * Resolve the vault an organization registered at a storage unit under the
+ * given anchor, or null when it has none there. A vault anchored to a
+ * different OU is deliberately not found.
  *
  * Two hops: the registry object holds a `Table`, whose inner UID is what the
  * `VaultKey` dynamic field actually hangs off. The key TYPE must use the
@@ -65,7 +107,12 @@ export function toStorageUnitId(value: string): string {
 export async function resolveOuVaultId(
   suiClient: ClientWithCoreApi,
   ids: PackageIds,
-  params: { storageUnitId: string; registrantOrgId: string },
+  params: {
+    storageUnitId: string
+    registrantOrgId: string
+    /** The anchor OU you trust (for a members vault, the officers unit). */
+    anchorOrgId: string
+  },
 ): Promise<string | null> {
   const registry = await suiClient.core
     .getObject({
@@ -90,6 +137,7 @@ export async function resolveOuVaultId(
         bcs: VaultKeyBcs.serialize({
           storage_unit_id: toStorageUnitId(params.storageUnitId),
           registrant_ou_id: params.registrantOrgId,
+          anchor_ou_id: params.anchorOrgId,
         }).toBytes(),
       },
     })
@@ -122,6 +170,11 @@ export interface OuVaultInfo {
    * initializer's OU unless `update_registry_key` has moved it since.
    */
   registrantOrgId: string
+  /**
+   * The vault's anchor OU (Cycle 8): always on `edit`, never revocable, and
+   * the only unit that can re-key or retire the vault.
+   */
+  anchorOrgId: string
   /** Distinct asset ids currently holding a balance. */
   nonEmptyAssets: number
   acl: { role: VaultRole; principal: VaultPrincipal }[]
@@ -171,6 +224,7 @@ export async function fetchOuVaultInfo(
     storageUnitId: String(json.storage_unit_id ?? ''),
     collectionId: String(json.collection_id ?? ''),
     registrantOrgId: String(json.registrant_ou_id ?? ''),
+    anchorOrgId: String(json.anchor_ou_id ?? ''),
     nonEmptyAssets: Number(json.non_empty_assets ?? 0),
     acl,
   }
@@ -218,7 +272,7 @@ function parseRole(value: unknown): VaultRole | null {
 }
 
 /**
- * @internal — `acl::Principal { Player { addr }, Ou { ou_id }, Machine { addr } }`.
+ * @internal — `roles::acl::Principal { Player { addr }, Ou { ou_id }, Machine { addr } }`.
  *
  * `machine` is kept distinct from `player` even though both are satisfied by
  * the same sender check: they are different on-chain values, so a revoke has
@@ -270,26 +324,26 @@ export async function fetchVaultBalance(
 
 // ─── PTB helpers ────────────────────────────────────────────────────────────
 
-/** @internal — one `Principal` built by its `acl::` constructor. */
+/** @internal — one `Principal` built by its `roles::acl::` constructor. */
 function principalArg(
   tx: Transaction,
-  armatureVault: string,
+  roles: string,
   p: VaultPrincipal,
 ): TransactionObjectArgument {
   switch (p.kind) {
     case 'ou':
       return tx.moveCall({
-        target: `${armatureVault}::acl::ou`,
+        target: `${roles}::acl::ou`,
         arguments: [tx.pure.id(p.value)],
       })
     case 'machine':
       return tx.moveCall({
-        target: `${armatureVault}::acl::machine`,
+        target: `${roles}::acl::machine`,
         arguments: [tx.pure.address(p.value)],
       })
     case 'player':
       return tx.moveCall({
-        target: `${armatureVault}::acl::player`,
+        target: `${roles}::acl::player`,
         arguments: [tx.pure.address(p.value)],
       })
   }
@@ -303,15 +357,19 @@ function principalArg(
  * (`acl::player` / `acl::ou` / `acl::machine`) and collected with
  * `makeMoveVec`. This helper exists so no caller ever has to discover that the
  * hard way.
+ *
+ * Cycle 8 moved `Principal` from `armature_vault::acl` to `roles::acl`, so
+ * this takes the roles package (calls on its current id, the vector type on
+ * its original id).
  */
 export function principalVec(
   tx: Transaction,
-  armatureVault: string,
+  roles: RolesPackage,
   principals: VaultPrincipal[],
 ): TransactionObjectArgument {
   return tx.makeMoveVec({
-    type: `${armatureVault}::acl::Principal`,
-    elements: principals.map((p) => principalArg(tx, armatureVault, p)),
+    type: `${roles.rolesOriginal ?? roles.roles}::acl::Principal`,
+    elements: principals.map((p) => principalArg(tx, roles.roles, p)),
   })
 }
 
@@ -339,22 +397,27 @@ export function roleVec(
 
 /**
  * Register a new vault for an organization at a storage unit
- * (`initialize_ou_vault`).
+ * (`initialize_ou_vault(registry, storage_unit, registrant_org, anchor_org,
+ * vault_config, deposit, withdraw, edit)`).
  *
  * The caller must be a board member of `registrantOrgId`; no
- * `OwnerCap<StorageUnit>` is needed (cycle 7 dropped that variant), so the SSU
- * owner and the OU board member may be different accounts. `vaultConfigId` is
- * the hub's `warehouse_receipts::vault::VaultConfig`, which fixes the accepted
- * collection. `editPrincipals` must be non-empty (`EEmptyEditPrincipals`); any
- * principal kind may hold `edit`.
+ * `OwnerCap<StorageUnit>` is needed, so the SSU owner and the OU board member
+ * may be different accounts. `anchorOrgId` (Cycle 8) is the OU that is always
+ * on `edit` and can never be revoked — for a members vault, the officers unit.
+ * `vaultConfigId` is the hub's `warehouse_receipts::vault::VaultConfig`, which
+ * fixes the accepted collection. `editPrincipals` may be empty since Cycle 8
+ * (the anchor always holds `edit`); any principal kind may hold it.
  */
 export function initializeOuVaultTx(
   tx: Transaction,
   args: {
     armatureVault: string
+    /** The `roles` package (`acl::Principal`). */
+    roles: RolesPackage
     registryId: string
     storageUnitId: string
     registrantOrgId: string
+    anchorOrgId: string
     vaultConfigId: string
     depositPrincipals: VaultPrincipal[]
     withdrawPrincipals: VaultPrincipal[]
@@ -367,10 +430,11 @@ export function initializeOuVaultTx(
       tx.object(args.registryId),
       tx.object(toStorageUnitId(args.storageUnitId)),
       tx.object(args.registrantOrgId),
+      tx.object(args.anchorOrgId),
       tx.object(args.vaultConfigId),
-      principalVec(tx, args.armatureVault, args.depositPrincipals),
-      principalVec(tx, args.armatureVault, args.withdrawPrincipals),
-      principalVec(tx, args.armatureVault, args.editPrincipals),
+      principalVec(tx, args.roles, args.depositPrincipals),
+      principalVec(tx, args.roles, args.withdrawPrincipals),
+      principalVec(tx, args.roles, args.editPrincipals),
     ],
   })
 }
@@ -428,6 +492,8 @@ export function grantTx(
   tx: Transaction,
   args: {
     armatureVault: string
+    /** The `roles` package (`acl::Principal`). */
+    roles: RolesPackage
     vaultId: string
     editorOuId: string
     grants: { role: VaultRole; principal: VaultPrincipal }[]
@@ -445,7 +511,7 @@ export function grantTx(
       ),
       principalVec(
         tx,
-        args.armatureVault,
+        args.roles,
         args.grants.map((g) => g.principal),
       ),
     ],
@@ -481,8 +547,8 @@ export function grantEditOuTx(
 /**
  * Revoke (role, principal) pairs.
  *
- * Aborts `ELastEditor` if `edit` would end up empty, and
- * `EEditorWouldLockSelf` if the caller could no longer satisfy `edit` through
+ * Aborts `EAnchorNotRevocable` when it would drop the anchor from `edit`,
+ * `ELastEditor` if `edit` would end up empty, and `EEditorWouldLockSelf` if the caller could no longer satisfy `edit` through
  * `editorOuId` afterwards. Pairs that are not present are skipped silently —
  * a `player(A)` revoke does NOT remove `machine(A)`, they are distinct values.
  */
@@ -490,6 +556,8 @@ export function revokeTx(
   tx: Transaction,
   args: {
     armatureVault: string
+    /** The `roles` package (`acl::Principal`). */
+    roles: RolesPackage
     vaultId: string
     editorOuId: string
     revocations: { role: VaultRole; principal: VaultPrincipal }[]
@@ -507,7 +575,7 @@ export function revokeTx(
       ),
       principalVec(
         tx,
-        args.armatureVault,
+        args.roles,
         args.revocations.map((r) => r.principal),
       ),
     ],
@@ -517,7 +585,8 @@ export function revokeTx(
 /**
  * Re-file a vault under a different registrant organization — after an OU
  * migration, so `resolve()` finds it under the new unit. Does NOT touch the
- * ACL. Aborts if the new key is already taken.
+ * ACL. Aborts if the new key is already taken. Since Cycle 8 `editorOuId`
+ * must be the vault's anchor.
  */
 export function updateRegistryKeyTx(
   tx: Transaction,
@@ -542,7 +611,8 @@ export function updateRegistryKeyTx(
 
 /**
  * Retire an EMPTY vault (`deinitialize_ou_vault`): frees its registry slot and
- * wipes its ACL. The shared object itself remains as an inert orphan.
+ * wipes its ACL. The shared object itself remains as an inert orphan. Since
+ * Cycle 8 `editorOuId` must be the vault's anchor (`EAnchorRequired`).
  */
 export function deinitializeOuVaultTx(
   tx: Transaction,

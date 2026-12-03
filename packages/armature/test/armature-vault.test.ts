@@ -30,6 +30,7 @@ import { mockOuChain } from './helpers/ouChain'
 const hex = (pair: string) => `0x${pair.repeat(32)}`
 const ids = resolvePackageIds('testnet')
 const VAULT_PKG = ids.armatureVault
+const ROLES = { roles: hex('7a'), rolesOriginal: hex('7b') }
 
 const ROOT = hex('c1')
 const OFFICERS = hex('c2')
@@ -129,11 +130,12 @@ describe('resolveOuVaultId', () => {
     } as never
   }
 
-  it('keys by BOTH storage unit and registrant OU', async () => {
+  it('keys by storage unit, registrant OU AND anchor OU (Cycle 8)', async () => {
     const client = sui()
     const id = await resolveOuVaultId(client, ids, {
       storageUnitId: SSU,
       registrantOrgId: OFFICERS,
+      anchorOrgId: ROOT,
     })
     expect(id).toBe(VAULT)
 
@@ -143,7 +145,16 @@ describe('resolveOuVaultId', () => {
       VaultKeyBcs.serialize({
         storage_unit_id: SSU,
         registrant_ou_id: OFFICERS,
+        anchor_ou_id: ROOT,
       }).toBytes(),
+    )
+    // Three 32-byte ids, in declaration order — no trailing-byte leniency.
+    expect(call.name.bcs).toEqual(
+      new Uint8Array([
+        ...bcs.Address.serialize(SSU).toBytes(),
+        ...bcs.Address.serialize(OFFICERS).toBytes(),
+        ...bcs.Address.serialize(ROOT).toBytes(),
+      ]),
     )
   })
 
@@ -159,6 +170,7 @@ describe('resolveOuVaultId', () => {
     await resolveOuVaultId(client, upgraded, {
       storageUnitId: SSU,
       registrantOrgId: OFFICERS,
+      anchorOrgId: ROOT,
     })
     const call = (client as any).core.getDynamicField.mock.calls[0][0]
     expect(call.name.type).toBe(`${hex('9b')}::ou_receipt_vault::VaultKey`)
@@ -172,6 +184,7 @@ describe('resolveOuVaultId', () => {
       const id = await resolveOuVaultId(sui({ table }), ids, {
         storageUnitId: SSU,
         registrantOrgId: OFFICERS,
+        anchorOrgId: ROOT,
       })
       expect(id).toBe(VAULT)
     }
@@ -192,6 +205,7 @@ describe('resolveOuVaultId', () => {
       await resolveOuVaultId(client, ids, {
         storageUnitId: SSU,
         registrantOrgId: OFFICERS,
+        anchorOrgId: ROOT,
       }),
     ).toBeNull()
   })
@@ -207,6 +221,7 @@ describe('fetchOuVaultInfo', () => {
     storage_unit_id: SSU,
     collection_id: COLLECTION,
     registrant_ou_id: OFFICERS,
+    anchor_ou_id: ROOT,
     non_empty_assets: 2,
   }
   const expected = [
@@ -242,6 +257,7 @@ describe('fetchOuVaultInfo', () => {
       storageUnitId: SSU,
       collectionId: COLLECTION,
       registrantOrgId: OFFICERS,
+      anchorOrgId: ROOT,
       nonEmptyAssets: 2,
     })
     expect(info!.acl).toEqual(expected)
@@ -278,6 +294,7 @@ describe('fetchOuVaultInfo', () => {
       VAULT,
     )
     expect(info!.acl).toEqual(expected)
+    expect(info!.anchorOrgId).toBe(ROOT)
   })
 
   it('parses externally tagged enums and bare variant names', async () => {
@@ -343,9 +360,9 @@ describe('fetchVaultBalance', () => {
 })
 
 describe('principal + role vectors', () => {
-  it('builds each Principal with its acl:: constructor — it cannot cross as tx.pure', () => {
+  it('builds each Principal with its roles::acl:: constructor — it cannot cross as tx.pure', () => {
     const tx = new Transaction()
-    principalVec(tx, VAULT_PKG, [
+    principalVec(tx, ROLES, [
       { kind: 'ou', value: OFFICERS },
       { kind: 'player', value: ALICE },
       { kind: 'machine', value: BOT },
@@ -360,7 +377,19 @@ describe('principal + role vectors', () => {
     expect(cs[0].args).toEqual([pureId(OFFICERS)])
     expect(cs[1].args).toEqual([pureId(ALICE)])
     expect(cs[2].args).toEqual([pureId(BOT)])
-    expect(cs[2].target).toBe(`${VAULT_PKG}::acl::machine`)
+    // Cycle 8: `Principal` lives in `roles::acl`, not `armature_vault::acl`.
+    expect(cs[0].target).toBe(`${ROLES.roles}::acl::ou`)
+    expect(cs[1].target).toBe(`${ROLES.roles}::acl::player`)
+    expect(cs[2].target).toBe(`${ROLES.roles}::acl::machine`)
+    const vec = tx.getData().commands[3] as any
+    expect(vec.MakeMoveVec.type).toBe(`${ROLES.rolesOriginal}::acl::Principal`)
+  })
+
+  it('types the vector with `roles` when no original id is given', () => {
+    const tx = new Transaction()
+    principalVec(tx, { roles: ROLES.roles }, [{ kind: 'ou', value: ROOT }])
+    const vec = tx.getData().commands[1] as any
+    expect(vec.MakeMoveVec.type).toBe(`${ROLES.roles}::acl::Principal`)
   })
 
   it('builds Role via ou_receipt_vault constructors', () => {
@@ -376,13 +405,15 @@ describe('principal + role vectors', () => {
 })
 
 describe('vault write PTBs', () => {
-  it('initialize_ou_vault: registry, SSU, registrant OU, config, three vectors', () => {
+  it('initialize_ou_vault: registry, SSU, registrant OU, anchor OU, config, three vectors', () => {
     const tx = new Transaction()
     initializeOuVaultTx(tx, {
       armatureVault: VAULT_PKG,
+      roles: ROLES,
       registryId: ids.ouReceiptVaultRegistry,
       storageUnitId: '0x55',
       registrantOrgId: OFFICERS,
+      anchorOrgId: ROOT,
       vaultConfigId: CONFIG,
       depositPrincipals: [{ kind: 'ou', value: OFFICERS }],
       withdrawPrincipals: [{ kind: 'machine', value: BOT }],
@@ -405,6 +436,7 @@ describe('vault write PTBs', () => {
       ids.ouReceiptVaultRegistry,
       toStorageUnitId('0x55'),
       OFFICERS,
+      ROOT,
       CONFIG,
       { result: 1 },
       { result: 3 },
@@ -451,6 +483,7 @@ describe('vault write PTBs', () => {
     const tx = new Transaction()
     grantTx(tx, {
       armatureVault: VAULT_PKG,
+      roles: ROLES,
       vaultId: VAULT,
       editorOuId: ROOT,
       grants: [
@@ -486,6 +519,7 @@ describe('vault write PTBs', () => {
     const tx = new Transaction()
     revokeTx(tx, {
       armatureVault: VAULT_PKG,
+      roles: ROLES,
       vaultId: VAULT,
       editorOuId: ROOT,
       revocations: [
@@ -650,9 +684,16 @@ function governance(): DaoGovernance {
   } as unknown as DaoGovernance
 }
 
-/** `vaultFor` maps `"<storageUnitId>|<registrantOrgId>"` → vault id. */
+/**
+ * `vaultFor` maps `"<storageUnitId>|<registrantOrgId>|<anchorOrgId>"` → vault
+ * id (Cycle 8 keys vaults by their anchor too).
+ */
 function harness(
-  opts: { vaultFor?: Record<string, string>; sweepable?: unknown } = {},
+  opts: {
+    vaultFor?: Record<string, string>
+    sweepable?: unknown
+    ids?: typeof ids
+  } = {},
 ) {
   const captured: { txs: Transaction[] } = { txs: [] }
   const executor = jest.fn(async (tx: unknown) => {
@@ -708,10 +749,11 @@ function harness(
     const key = VaultKeyBcs.parse(new Uint8Array(name.bcs))
     const norm = (v: string) => v.toLowerCase().replace(/^0x/, '')
     const hit = Object.entries(opts.vaultFor ?? {}).find(([k]) => {
-      const [ssu, org] = k.split('|')
+      const [ssu, org, anchor] = k.split('|')
       return (
         norm(ssu) === norm(key.storage_unit_id) &&
-        norm(org) === norm(key.registrant_ou_id)
+        norm(org) === norm(key.registrant_ou_id) &&
+        norm(anchor) === norm(key.anchor_ou_id)
       )
     })
     if (!hit) throw new Error('no vault')
@@ -758,7 +800,7 @@ function harness(
           opts.sweepable ?? { tradingAccountId: ACCOUNT, pools: [], items: [] },
         orgs: {},
       } as never,
-      ids,
+      ids: opts.ids ?? ids,
       requireExecutor: () => executor,
       address: ALICE,
     },
@@ -785,7 +827,9 @@ afterEach(() => jest.restoreAllMocks())
 describe('org.vault through the handle', () => {
   it('resolve walks the tree when the acting seat has no vault', async () => {
     // Registered by the ROOT, while the caller acts from OFFICERS.
-    const { handle } = harness({ vaultFor: { [`${SSU}|${ROOT}`]: VAULT } })
+    const { handle } = harness({
+      vaultFor: { [`${SSU}|${ROOT}|${ROOT}`]: VAULT },
+    })
     expect(await handle.vault.resolve({ storageUnitId: SSU })).toBe(VAULT)
   })
 
@@ -800,7 +844,9 @@ describe('org.vault through the handle', () => {
       }),
     ).rejects.toMatchObject({
       code: TriexError.ValidationFailed,
-      message: expect.stringContaining('keyed by (storage unit, organization)'),
+      message: expect.stringContaining(
+        'keyed by (storage unit, organization, anchor)',
+      ),
     })
   })
 
@@ -824,25 +870,63 @@ describe('org.vault through the handle', () => {
       [pureId(OFFICERS)],
       [pureId(ROOT)],
     ])
-    expect(last(tx).args.slice(0, 4)).toEqual([
+    // Cycle 8: the anchor (default: the parent, like edit) follows the
+    // registrant, and principals come from `roles::acl`.
+    expect(last(tx).args.slice(0, 5)).toEqual([
       ids.ouReceiptVaultRegistry,
       SSU,
+      OFFICERS,
+      ROOT,
+      CONFIG,
+    ])
+    expect(calls(tx)[0].target).toBe(`${ids.roles}::acl::ou`)
+  })
+
+  it('init takes an explicit anchor, and an empty editor set (the anchor always edits)', async () => {
+    const { handle, captured } = harness()
+    await handle.vault.init({
+      storageUnitId: SSU,
+      anchorOrgId: OFFICERS,
+      editPrincipals: [],
+    })
+    const tx = captured.txs[0]
+    expect(last(tx).args.slice(0, 5)).toEqual([
+      ids.ouReceiptVaultRegistry,
+      SSU,
+      OFFICERS,
       OFFICERS,
       CONFIG,
     ])
   })
 
-  it('init refuses an explicitly empty editor set', async () => {
-    const { handle, executor } = harness()
+  it('resolve tries the default anchor, then the registrant itself, and honours an explicit one', async () => {
+    const selfAnchored = harness({
+      vaultFor: { [`${SSU}|${OFFICERS}|${OFFICERS}`]: VAULT },
+    })
+    expect(
+      await selfAnchored.handle.vault.resolve({ storageUnitId: SSU }),
+    ).toBe(VAULT)
+    // A vault anchored elsewhere is never found under another anchor.
+    expect(
+      await selfAnchored.handle.vault.resolve({
+        storageUnitId: SSU,
+        registrantOrgId: OFFICERS,
+        anchorOrgId: ROOT,
+      }),
+    ).toBeNull()
+  })
+
+  it('init refuses without the roles package id', async () => {
+    const { handle, executor } = harness({ ids: { ...ids, roles: undefined } })
     await expect(
-      handle.vault.init({ storageUnitId: SSU, editPrincipals: [] }),
+      handle.vault.init({ storageUnitId: SSU }),
     ).rejects.toMatchObject({ code: TriexError.ValidationFailed })
     expect(executor).not.toHaveBeenCalled()
   })
 
   it('deposits wallet receipts with the acting OU as context', async () => {
     const { handle, captured } = harness({
-      vaultFor: { [`${SSU}|${OFFICERS}`]: VAULT },
+      vaultFor: { [`${SSU}|${OFFICERS}|${ROOT}`]: VAULT },
     })
     await handle.vault.deposit({
       storageUnitId: SSU,
@@ -918,7 +1002,9 @@ describe('org.vault through the handle', () => {
   })
 
   it('withdraw to the hangar demands a character', async () => {
-    const { handle } = harness({ vaultFor: { [`${SSU}|${OFFICERS}`]: VAULT } })
+    const { handle } = harness({
+      vaultFor: { [`${SSU}|${OFFICERS}|${ROOT}`]: VAULT },
+    })
     await expect(
       handle.vault.withdraw({
         storageUnitId: SSU,
@@ -939,7 +1025,7 @@ describe('sweepAll', () => {
 
   it('claims first, parks each stack, and sends CRED to the treasury', async () => {
     const { handle, captured } = harness({
-      vaultFor: { [`${SSU}|${OFFICERS}`]: VAULT },
+      vaultFor: { [`${SSU}|${OFFICERS}|${ROOT}`]: VAULT },
       sweepable: {
         tradingAccountId: ACCOUNT,
         pools: [
@@ -968,7 +1054,7 @@ describe('sweepAll', () => {
     const OTHER_SSU = hex('57')
     const { handle, captured } = harness({
       // A vault at SSU only — the stack at OTHER_SSU has nowhere to go.
-      vaultFor: { [`${SSU}|${OFFICERS}`]: VAULT },
+      vaultFor: { [`${SSU}|${OFFICERS}|${ROOT}`]: VAULT },
       sweepable: {
         tradingAccountId: ACCOUNT,
         pools: [],
@@ -995,7 +1081,7 @@ describe('sweepAll', () => {
 
   it('REPORTS stacks the indexer has not linked to a hub yet', async () => {
     const { handle, captured } = harness({
-      vaultFor: { [`${SSU}|${OFFICERS}`]: VAULT },
+      vaultFor: { [`${SSU}|${OFFICERS}|${ROOT}`]: VAULT },
       sweepable: {
         tradingAccountId: ACCOUNT,
         pools: [],

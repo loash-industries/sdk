@@ -15,9 +15,8 @@ import type { PackageIds } from '@trinaryex/core'
  * Pure PTB builders for coin (currency-pair) pools —
  * `triex::pool::Pool<BaseAsset, QuoteAsset>` and
  * `triex::coin_order_query`. Each APPENDS Move calls to a caller-provided
- * `tx`; none execute. Verified against the cycle-7 contract
- * (trinary-exchange `packages/triex/sources/pool.move`,
- * `coin_order_query.move`).
+ * `tx`; none execute. Verified against trinary-exchange `cycle-8`
+ * (`packages/triex/sources/pool.move`, `coin_order_query.move`).
  *
  * Differences from the item (`multicoin_pool`) builders worth knowing:
  *   - Two type arguments, `<Base, Quote>`, both full coin types.
@@ -176,6 +175,36 @@ export function cancelAllCoinOrders(
       tx.object(args.poolId),
       args.account,
       args.proof,
+      tx.object(ids.clock),
+    ],
+  })
+}
+
+/** Most order ids one `clean_expired_orders` call takes (`constants::max_fills`). */
+export const MAX_CLEAN_EXPIRED_ORDERS = 100
+
+/**
+ * `pool::clean_expired_orders<Base, Quote>(pool, vector<u128>, clock)` → the
+ * number of orders removed (Cycle 8). Permissionless: anyone may sweep expired
+ * orders off the book on their owners' behalf. Each owner is credited as if a
+ * taker had expired the order (principal to their settled balance, a bid's
+ * escrow split on cancel terms); the caller receives nothing. Ids that are not
+ * on the book or have not expired are skipped, never aborted on. At most
+ * {@link MAX_CLEAN_EXPIRED_ORDERS} ids per call (`pool::ETooManyOrders`). Unlike
+ * the item pool, it takes no `FeePolicy`. Works while trading is halted.
+ * The proceeds stay settled until `withdrawSettledCoinAmountsPermissionless`.
+ */
+export function cleanExpiredCoinOrders(
+  tx: Transaction,
+  ids: PackageIds,
+  args: CoinPoolTypes & { orderIds: bigint[] },
+): TransactionResult {
+  return tx.moveCall({
+    target: `${ids.triex}::pool::clean_expired_orders`,
+    typeArguments: typeArgs(args),
+    arguments: [
+      tx.object(args.poolId),
+      tx.pure.vector('u128', args.orderIds),
       tx.object(ids.clock),
     ],
   })

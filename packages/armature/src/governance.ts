@@ -71,6 +71,11 @@ export interface OuState {
   encryptEpoch: number
   /** Published `EncryptedEntry` ids (max 32). */
   entries: string[]
+  /**
+   * Armature version floor (Cycle 8, ARMATURE-45): package versions below
+   * this abort `version::EVersionRetired` on the object.
+   */
+  minVersion: number
 }
 
 /** The unit's `EmergencyFreeze` — which types are frozen and until when. */
@@ -80,6 +85,11 @@ export interface FreezeState {
   /** Types that can never be frozen. */
   exemptTypes: string[]
   maxFreezeDurationMs: number
+  /**
+   * Armature version floor (Cycle 8, ARMATURE-45): package versions below
+   * this abort `version::EVersionRetired` on the object.
+   */
+  minVersion: number
 }
 
 /** Which proposal types a unit has enabled, and the rules for each. */
@@ -208,7 +218,7 @@ export function packageAliases(
   return out
 }
 
-// ─── BCS layouts (cycle 7) ──────────────────────────────────────────────────
+// ─── BCS layouts (cycle 8) ──────────────────────────────────────────────────
 
 const TypeNameBcs = bcs.struct('TypeName', { name: bcs.string() })
 
@@ -257,6 +267,8 @@ export const OuBcs = bcs.struct('OU', {
   controller_paused: bcs.bool(),
   encrypt_epoch: bcs.u64(),
   entries: bcs.vector(bcs.Address),
+  // Cycle 8 (ARMATURE-45): the version floor, appended.
+  min_version: bcs.u64(),
 })
 
 /** `armature::emergency::EmergencyFreeze`. */
@@ -272,6 +284,8 @@ export const EmergencyFreezeBcs = bcs.struct('EmergencyFreeze', {
   freeze_exempt_types: bcs.struct('VecSet', {
     contents: bcs.vector(TypeNameBcs),
   }),
+  // Cycle 8 (ARMATURE-45): the version floor, appended.
+  min_version: bcs.u64(),
 })
 
 /** `armature::governance::Member` — one roster entry's tenure history. */
@@ -336,6 +350,7 @@ export function parseOuState(content: Uint8Array): OuState {
     emergencyFreezeId: o.emergency_freeze_id,
     encryptEpoch: num(o.encrypt_epoch),
     entries: o.entries,
+    minVersion: num(o.min_version),
   }
 }
 
@@ -353,6 +368,7 @@ export function parseFreezeState(content: Uint8Array): FreezeState {
       normalizeMoveType(t.name),
     ),
     maxFreezeDurationMs: num(f.max_freeze_duration_ms),
+    minVersion: num(f.min_version),
   }
 }
 

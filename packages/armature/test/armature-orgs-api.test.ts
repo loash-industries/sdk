@@ -122,6 +122,7 @@ const VaultBcs = bcs.struct('CapabilityVault', {
       }),
     ),
   }),
+  min_version: bcs.u64(),
 })
 
 function writeApi(createdOus: string[]) {
@@ -148,6 +149,7 @@ function writeApi(createdOus: string[]) {
           cap_types: { contents: [] },
           cap_ids: { contents: [OFFICERS_CAP] },
           ids_by_type: { contents: [] },
+          min_version: 1n,
         }).toBytes(),
       },
     },

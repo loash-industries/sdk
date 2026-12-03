@@ -321,6 +321,11 @@ export interface SourceItemBalanceParams {
   borrows?: HangarCapBorrows
 }
 
+// TODO(cycle-8 world port, blocked): Cycle 8 has no `OwnerCap<T>`, no
+// `character::borrow_owner_cap` and no per-player SSU hangar slots. This
+// becomes keyed by ship `AccessCap` id and uses `core::entity::borrow_access`
+// / `return_access`, with warehouse_receipts `port::check_in` / `check_out`.
+
 /**
  * The OwnerCaps a transaction has borrowed for hangar deposits, each borrowed
  * ONCE and returned by `returnAll`.

@@ -42,6 +42,8 @@ export interface UnitSpec {
   capabilityVaultId?: string
   charterId?: string
   emergencyFreezeId?: string
+  /** Cycle 8 version floor on the OU and its freeze (defaults to 1). */
+  minVersion?: number
 }
 
 const pad = (n: number) => `0x${n.toString(16).padStart(64, '0')}`
@@ -113,6 +115,7 @@ export function ouContent(
     controller_paused: !!u.controllerPaused,
     encrypt_epoch: BigInt(u.encryptEpoch ?? 0),
     entries: u.entries ?? [],
+    min_version: BigInt(u.minVersion ?? 1),
   }).toBytes()
 }
 
@@ -129,6 +132,7 @@ export function freezeContent(ouId: string, u: UnitSpec): Uint8Array {
     },
     max_freeze_duration_ms: 604_800_000n,
     freeze_exempt_types: { contents: [] },
+    min_version: BigInt(u.minVersion ?? 1),
   }).toBytes()
 }
 

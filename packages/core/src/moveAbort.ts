@@ -107,6 +107,24 @@ const CURATED: Partial<Record<MoveAbortName, string>> = {
   'pool::EQuoteNotApproved': 'That quote currency is not approved',
   'multicoin_vault::ENoBalanceToSettle': 'Nothing to settle or claim',
 
+  // ─── Cycle 8: exchange-wide halt, version gate, batch caps ────────────────
+  'fee_policy::ETradingHalted':
+    'Trading is halted exchange-wide — no new orders, swaps or pools; cancels, deposits and withdrawals still work',
+  'fee_policy::EPackageVersionDisabled':
+    'This triex package version is disabled — update the SDK (or refresh its package ids) to call the current package',
+  'multicoin_pool::EPackageVersionDisabled':
+    'This pool has not synced the current package version — run update_pool_allowed_versions on it (permissionless), then retry',
+  'pool::EPackageVersionDisabled':
+    'This pool has not synced the current package version — run update_pool_allowed_versions on it (permissionless), then retry',
+  'multicoin_pool::ETooManyOrders':
+    'Too many order ids in one call — at most 100 per clean_expired_orders; split the batch',
+  'pool::ETooManyOrders':
+    'Too many order ids in one call — at most 100 per clean_expired_orders; split the batch',
+  'order_info::EOrderValueOverflow':
+    'The resting order’s value (quantity × price) does not fit in a u64 of quote — lower the quantity or the price',
+  'fee_policy::EPoolFeeClassNotYetEffective':
+    'The staged fee class for this pool is not effective yet — wait for its effective epoch',
+
   // ─── Armature (organizations) ─────────────────────────────────────────────
   'governance::ENotBoardMember':
     'The caller is not on this unit’s board — act from a unit you sit on (org.governance seats)',
@@ -140,6 +158,12 @@ const CURATED: Partial<Record<MoveAbortName, string>> = {
   'ou_receipt_vault::EInsufficientVaultBalance':
     'The shared-storage vault holds too few of that item',
   'ou_receipt_vault::ELastEditor': 'Cannot remove the vault’s last editor',
+  'ou_receipt_vault::EAnchorNotRevocable':
+    'The vault’s anchor unit always keeps Edit — it cannot be revoked',
+  'ou_receipt_vault::EAnchorMismatch':
+    'That unit is not this vault’s anchor — pass the anchor organization',
+  'version::EVersionRetired':
+    'This Armature package version is retired for that object — update the SDK to call the newest package',
   'trading_ops::EWrongCustody':
     'The trading custody does not belong to this trading account',
   'trading_ops::EWrongOu':

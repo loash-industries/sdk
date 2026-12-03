@@ -484,6 +484,7 @@ describe('getPoolTradingFees', () => {
               { bcs: u64(6n) },
             ],
           },
+          { returnValues: [{ bcs: u64(5n) }] }, // tx_context::epoch
           { returnValues: [{ bcs: u64(0n) }] },
         ],
       }),
@@ -496,5 +497,44 @@ describe('getPoolTradingFees', () => {
     expect(fees.nextSchedule[0].makerFeeRate).toBe(2_000_000_000n)
     expect(fees.nextScheduleEpoch).toBe(6n)
     expect(fees.account).toBeNull()
+  })
+
+  it('reads cancel retention at the current epoch (Cycle 8: policy, class, epoch)', async () => {
+    let sent: Transaction | undefined
+    const sui = asyncCore({
+      simulateTransaction: ({ transaction }: { transaction: Transaction }) => {
+        sent = transaction
+        return {
+          $kind: 'Transaction',
+          Transaction: { epoch: '5' },
+          commandResults: [
+            { returnValues: [{ bcs: bcs.u16().serialize(3).toBytes() }] },
+            { returnValues: [{ bcs: ladder(10n, 5n) }] },
+            { returnValues: [{ bcs: ladder(10n, 5n) }, { bcs: u64(4n) }] },
+            { returnValues: [{ bcs: u64(5n) }] },
+            { returnValues: [{ bcs: u64(1_500n) }] },
+          ],
+        }
+      },
+    })
+    const fees = await getPoolTradingFees(sui as any, IDS, {
+      poolId: '0x' + '10'.repeat(32),
+      sender: OWNER,
+    })
+    expect(fees.cancelRetentionBps).toBe(1_500n)
+    const cmds = sent!.getData().commands as any[]
+    expect(cmds[3].MoveCall).toMatchObject({
+      module: 'tx_context',
+      function: 'epoch',
+      arguments: [],
+    })
+    expect(cmds[4].MoveCall).toMatchObject({
+      module: 'fee_policy',
+      function: 'cancel_retention_bps',
+    })
+    // (policy, the pool_fee_class result, the tx_context::epoch result)
+    const args = cmds[4].MoveCall.arguments
+    expect(args[1]).toMatchObject({ NestedResult: [0, 0] })
+    expect(args[2]).toMatchObject({ $kind: 'Result', Result: 3 })
   })
 })

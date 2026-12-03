@@ -151,9 +151,19 @@ export interface PackageIds {
   triexRegistry: string
   /**
    * Triex `fee_policy::FeePolicy` (shared object). Order placement, cancel,
-   * cancel-all and modify on a `MultiCoinPool` take it by reference.
+   * cancel-all and modify on a `MultiCoinPool` take it by reference, and from
+   * Cycle 8 so does every `trading_account` call that creates an account,
+   * mints a cap, makes a proof or moves funds (the package-version gate).
    */
   triexFeePolicy: string
+  /**
+   * Triex `fee_policy::OperatorPayouts` (shared object, Cycle 8+). Created by
+   * `fee_policy::init` in the same transaction as `FeePolicy`; it holds the
+   * hub-operator beneficiaries, so `multicoin_pool::claim_operator_share`
+   * takes it. Its id comes from the publish transaction's created objects,
+   * not `Published.toml`. Unset on cycle-7 networks, which have no such object.
+   */
+  triexOperatorPayouts?: string
   /** multicoin package (defines the item `Balance` struct type). */
   multicoin: string
   /**
@@ -170,6 +180,9 @@ export interface PackageIds {
   /**
    * `triex_hub_operator_adapter` package — the adapter `FeePolicy` pins to
    * register or rotate a storage unit's hub-share payout address.
+   *
+   * TODO(cycle-8, blocked): Cycle 8 moves the adapter onto `OperatorPayouts`
+   * and it must be rewritten for the Cycle 8 world before it is published.
    */
   triexHubOperatorAdapter?: string
   /** The CRED trade-currency coin type (`0x…::cred::CRED`). */
@@ -823,6 +836,18 @@ export interface CancelOrdersParams {
 /** Identify an item pool by hub + item, or directly by pool id. */
 export type PoolSelector =
   { storageUnitId: string; assetId: string } | { poolId: string }
+
+/**
+ * `orders.cleanExpired` — sweep expired orders off one item pool (Cycle 8,
+ * permissionless).
+ */
+export type CleanExpiredOrdersParams = PoolSelector & {
+  /**
+   * Order ids (Move `u128`, decimal string or bigint), at most 100. Ids not on
+   * the book or not yet expired are skipped, not aborted on.
+   */
+  orderIds: (bigint | string)[]
+}
 
 export type TradingFeesParams = PoolSelector & {
   /** Whose tier to resolve; defaults to the client address (if any). */

@@ -1,6 +1,7 @@
 import { bcs } from '@mysten/sui/bcs'
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import { Transaction } from '@mysten/sui/transactions'
+import type { TransactionResult } from '@mysten/sui/transactions'
 
 import {
   TriexClientError,
@@ -277,6 +278,11 @@ export async function findOwnedItemReceipts(
 }
 
 // ─── Character / owner-cap resolution ────────────────────────────────────────
+//
+// TODO(cycle-8 world port, blocked): these discovery reads (PlayerProfile,
+// Character.owner_cap_id, StorageUnit, per-cap hangar slots) are world v0.
+// Cycle 8 finds the character by its wallet-held `AccessCap`, ship caps parked
+// on the character entity, and quantities in the ship's inventory component.
 
 export interface CharacterInfo {
   characterId: string
@@ -534,7 +540,8 @@ export interface AccountFeeRates {
  * Fee configuration for one item pool, read head-current from the chain
  * (`multicoin_pool::pool_fee_class` / `pool_fee_schedule` /
  * `pool_fee_schedule_next` / `trade_params_for_account` / `account_fee_tier`
- * / `account_fee_turnover`, `fee_policy::cancel_retention_bps`). All rates
+ * / `account_fee_turnover`, `fee_policy::cancel_retention_bps` at the
+ * current epoch). All rates
  * are 1e9-scaled (22_000_000 = 2.2%).
  */
 export interface TradingFees {
@@ -577,6 +584,19 @@ function parseFeeSchedule(bytes: Uint8Array): FeeTier[] {
   }))
 }
 
+/**
+ * `0x2::tx_context::epoch()` as a PTB command: the epoch the transaction (or
+ * simulation) runs in — exactly `ctx.epoch()` inside Move. The runtime
+ * supplies the `&TxContext` argument. Cycle 8's
+ * `fee_policy::cancel_retention_bps(policy, class, epoch)` resolves the
+ * staged retention rate when `epoch >= effective_epoch`, the same comparison
+ * order placement makes with `ctx.epoch()`, so passing this reads the rate an
+ * order placed now would snapshot.
+ */
+export function currentEpoch(tx: Transaction): TransactionResult {
+  return tx.moveCall({ target: '0x2::tx_context::epoch', arguments: [] })
+}
+
 function maxRate(...rates: bigint[]): bigint {
   const max = rates.reduce((a, b) => (b > a ? b : a), 0n)
   return max > FEE_RATE_SCALING ? FEE_RATE_SCALING : max
@@ -616,14 +636,14 @@ export async function getPoolTradingFees(
   view('pool_fee_schedule_next', [pool, policy]) // 2
   tx.moveCall({
     target: `${ids.triex}::fee_policy::cancel_retention_bps`,
-    arguments: [policy, feeClass],
-  }) // 3
+    arguments: [policy, feeClass, currentEpoch(tx) /* 3 */],
+  }) // 4
   const taId = params.tradingAccountId ?? null
   if (taId) {
     const ta = tx.object(taId)
-    view('trade_params_for_account', [pool, policy, ta]) // 4
-    view('account_fee_tier', [pool, policy, ta]) // 5
-    view('account_fee_turnover', [pool, ta]) // 6
+    view('trade_params_for_account', [pool, policy, ta]) // 5
+    view('account_fee_tier', [pool, policy, ta]) // 6
+    view('account_fee_turnover', [pool, ta]) // 7
   }
 
   const res = await core(suiClient).simulateTransaction({
@@ -663,10 +683,10 @@ export async function getPoolTradingFees(
   const account: AccountFeeRates | null = taId
     ? {
         tradingAccountId: taId,
-        takerFeeRate: BigInt(bcs.u64().parse(value(4, 0))),
-        makerFeeRate: BigInt(bcs.u64().parse(value(4, 1))),
-        tier: Number(bcs.u64().parse(value(5))),
-        turnover: BigInt(bcs.u128().parse(value(6))),
+        takerFeeRate: BigInt(bcs.u64().parse(value(5, 0))),
+        makerFeeRate: BigInt(bcs.u64().parse(value(5, 1))),
+        tier: Number(bcs.u64().parse(value(6))),
+        turnover: BigInt(bcs.u128().parse(value(7))),
       }
     : null
   const epoch = res?.Transaction?.epoch
@@ -680,7 +700,7 @@ export async function getPoolTradingFees(
     nextScheduleEpoch: BigInt(bcs.u64().parse(value(2, 1))),
     entryTakerFeeRate: entry.takerFeeRate,
     entryMakerFeeRate: entry.makerFeeRate,
-    cancelRetentionBps: BigInt(bcs.u64().parse(value(3))),
+    cancelRetentionBps: BigInt(bcs.u64().parse(value(4))),
     account,
     bidEscrowFeeRate: maxRate(
       entry.takerFeeRate,

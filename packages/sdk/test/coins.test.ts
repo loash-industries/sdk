@@ -124,6 +124,9 @@ function fakeSimulate(state: ChainState) {
         case 'pool_fee_class':
           rv = [bcs.u16().serialize(3).toBytes()]
           break
+        case 'epoch': // tx_context::epoch
+          rv = [u64(42n)]
+          break
         case 'cancel_retention_bps':
           rv = [u64(2000n)]
           break
@@ -1052,6 +1055,31 @@ describe('coins cancel / modify / claim (no FeePolicy argument)', () => {
     expect(pureU64s(b.captured.tx!)).toContainEqual(4n)
   })
 
+  it('cleanExpired: pool::clean_expired_orders(pool, ids, clock) — no account, no policy', async () => {
+    const { executor, captured } = captureExecutor()
+    await client(sui(), executor).coins.cleanExpired({
+      ...POOL_SEL,
+      orderIds: ['1', 2n],
+    })
+    expect(commandNames(captured.tx!)).toEqual(['pool::clean_expired_orders'])
+    expect(moveCallArgs(captured.tx!, 'pool::clean_expired_orders')).toEqual([
+      POOL,
+      'pure:33',
+      CLOCK,
+    ])
+  })
+
+  it('cleanExpired rejects no ids or more than 100 before building', async () => {
+    const { executor } = captureExecutor()
+    const tooMany = Array.from({ length: 101 }, (_, i) => BigInt(i))
+    for (const orderIds of [[], tooMany]) {
+      await expect(
+        client(sui(), executor).coins.cleanExpired({ ...POOL_SEL, orderIds }),
+      ).rejects.toMatchObject({ code: TriexError.ValidationFailed })
+    }
+    expect(executor).not.toHaveBeenCalled()
+  })
+
   it('cancel rejects a malformed order id; cancels need an existing account', async () => {
     const { executor } = captureExecutor()
     await expect(
@@ -1221,7 +1249,7 @@ describe('coins in trader mode (TradeCap on a shared account)', () => {
     ])
     expect(
       moveCallArgs(tx, 'trading_account::generate_proof_as_trader'),
-    ).toEqual([SHARED, TRADE_CAP])
+    ).toEqual([SHARED, IDS.triexFeePolicy, TRADE_CAP])
     expect(moveCallArgs(tx, 'pool::place_limit_order')[2]).toBe(SHARED)
   })
 
