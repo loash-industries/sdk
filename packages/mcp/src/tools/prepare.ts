@@ -305,7 +305,7 @@ export const prepareTools: ToolDef[] = [
       items: z
         .array(z.object({ assetId: z.string(), amount: u64 }))
         .min(1)
-        .describe('Items to deposit, by asset id and base-unit amount.'),
+        .describe('Items to deposit: asset id and amount in item base units.'),
     },
     handler: (ctx, args) =>
       prepared(
@@ -446,10 +446,8 @@ export const prepareTools: ToolDef[] = [
       ...traderShape,
       ...hubAssetShape,
       side: orderSide,
-      price: u64.describe('CRED base units per item.'),
-      quantity: u64.describe(
-        'Item base units; must be a multiple of lot size.',
-      ),
+      price: u64.describe('CRED base units per receipt unit.'),
+      quantity: u64.describe('Receipt units; a multiple of lot size.'),
       expireAt: u64
         .optional()
         .describe('Unix ms; omit for good-til-cancelled.'),
@@ -526,7 +524,7 @@ export const prepareTools: ToolDef[] = [
       ...traderShape,
       ...hubAssetShape,
       side: orderSide,
-      quantity: u64,
+      quantity: u64.describe('Receipt units.'),
       quoteBudget: u64
         .optional()
         .describe('Required for buys: worst-case CRED spend including fees.'),

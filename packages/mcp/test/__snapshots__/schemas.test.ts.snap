@@ -3514,7 +3514,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "items": {
-        "description": "Items to deposit, by asset id and base-unit amount.",
+        "description": "Items to deposit: asset id and amount in item base units.",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -3732,7 +3732,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
               "type": "string",
             },
             "quantity": {
-              "description": "Item base units, as a decimal string.",
+              "description": "Receipt units, as a decimal string.",
               "pattern": "^\\d+$",
               "type": "string",
             },
@@ -3855,7 +3855,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
               "type": "string",
             },
             "quantity": {
-              "description": "Item base units, as a decimal string.",
+              "description": "Receipt units, as a decimal string.",
               "pattern": "^\\d+$",
               "type": "string",
             },
@@ -3907,12 +3907,12 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "integer",
       },
       "price": {
-        "description": "CRED base units per item.",
+        "description": "CRED base units per receipt unit.",
         "pattern": "^\\d+$",
         "type": "string",
       },
       "quantity": {
-        "description": "Item base units; must be a multiple of lot size.",
+        "description": "Receipt units; a multiple of lot size.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -3978,6 +3978,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "quantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -4482,6 +4483,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "quantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -6772,6 +6774,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "quantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -6830,6 +6833,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "quantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -6946,6 +6950,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "quantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -6982,6 +6987,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
         "type": "string",
       },
       "vaultQuantity": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -7237,6 +7243,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "amount": {
+        "description": "Receipt units.",
         "pattern": "^\\d+$",
         "type": "string",
       },
@@ -8427,7 +8434,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
     "additionalProperties": false,
     "properties": {
       "items": {
-        "description": "Asset ids and amounts, as decimal strings.",
+        "description": "Asset ids and receipt-unit amounts, as decimal strings.",
         "items": {
           "additionalProperties": false,
           "properties": {
@@ -8809,6 +8816,7 @@ exports[`tool input schemas matches the published JSON Schema snapshot 1`] = `
           "additionalProperties": false,
           "properties": {
             "amount": {
+              "description": "Receipt units.",
               "pattern": "^\\d+$",
               "type": "string",
             },

@@ -65,11 +65,41 @@ export const ITEM_UNITS_DECIMALS = 0
 export const ITEM_MASS_DECIMALS = 9
 
 /**
- * An item quantity in base units as a human decimal string, using the
- * `decimals` the read returned with it (`2500000000n` at decimals 9 →
- * `"2.5"` kg; `7n` at decimals 0 → `"7"`). Null when `decimals` is null or
- * missing, as from an indexer that predates item variants: the scale is
- * unknown, and guessing would misread a `mass` stack by 1e9.
+ * Decimals the game keeps for an item. Warehouse receipts count in steps of
+ * this size: one receipt unit of a `mass` item is 0.0001 kg.
+ */
+export const RECEIPT_MAX_DECIMALS = 4
+
+/**
+ * Display decimals of a warehouse receipt for an item with `decimals`:
+ * `min(decimals, 4)` — 4 for `mass` (12_345 receipt units is 1.2345 kg), 0 for
+ * `units`. Mirrors `warehouse_receipts::vault::receipt_decimals_for`.
+ */
+export function receiptDecimalsFor(decimals: number): number {
+  return Math.min(decimals, RECEIPT_MAX_DECIMALS)
+}
+
+/**
+ * Item base units in one receipt unit of an item with `decimals`:
+ * `10^(decimals - 4)` above 4 decimals (`100_000n` for `mass`, 0.0001 kg),
+ * else `1n`. A deposit of `q` base units mints `q / unit` receipt units;
+ * redeeming `a` receipt units frees `a * unit` base units. Mirrors
+ * `warehouse_receipts::vault::unit_for_decimals`.
+ */
+export function receiptUnitFor(decimals: number): bigint {
+  return decimals > RECEIPT_MAX_DECIMALS
+    ? 10n ** BigInt(decimals - RECEIPT_MAX_DECIMALS)
+    : 1n
+}
+
+/**
+ * An item quantity as a human decimal string, using the `decimals` the read
+ * returned with it — item base units for hangar balances and supply
+ * (`2500000000n` at decimals 9 → `"2.5"` kg), receipt units for receipt
+ * balances (`25000n` at decimals 4 → `"2.5"` kg; `7n` at decimals 0 → `"7"`).
+ * Null when `decimals` is null or missing, as from an indexer that predates
+ * item variants: the scale is unknown, and guessing would misread a `mass`
+ * stack.
  */
 export function formatItemQuantity(
   quantity: bigint,

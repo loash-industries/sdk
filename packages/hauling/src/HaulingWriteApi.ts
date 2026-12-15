@@ -51,6 +51,7 @@ export interface HaulingWriteDeps {
 /** One item, at a hub. */
 export interface HaulingItem {
   assetId: string | bigint
+  /** Receipt units (0.0001 kg each for `mass` items), as the cargo is escrowed. */
   quantity: bigint
 }
 

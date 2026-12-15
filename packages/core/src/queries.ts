@@ -669,8 +669,10 @@ export class IndexerClient {
    * Hub-scoped item balances. Sections come back empty unless their selecting
    * parameter is passed: `address` → warehouse, `tradingAccountId` →
    * marketplace, `inventoryKey` → hangar, `vaultIds` → orgVaults. Each
-   * amount is in base units with its item's `decimals` and `quantityKind`
-   * (null from an indexer that predates them). 50 CU.
+   * amount carries `decimals` and `quantityKind` (null from an indexer that
+   * predates them): hangar amounts are item base units (`mass`: 1e-9 kg,
+   * decimals 9); warehouse, marketplace and orgVaults are receipt units
+   * (`mass`: 0.0001 kg, decimals 4). 50 CU.
    */
   async inventoryBalances(
     params: BalancesAtHubParams & { tradingAccountId?: string },

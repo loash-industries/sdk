@@ -61,14 +61,16 @@ export function openEnum<const T extends readonly [string, ...string[]]>(
 
 /**
  * How an item variant counts: `units` are whole items (decimals 0), `mass` is
- * kilograms in 1e-9 kg base units (decimals 9). Open: a kind added upstream
- * still parses.
+ * kilograms in 1e-9 kg base units (decimals 9). Warehouse receipts of a `mass`
+ * item count in coarser receipt units (0.0001 kg, decimals 4): see
+ * {@link itemScale}. Open: a kind added upstream still parses.
  */
 export const ITEM_QUANTITY_KINDS = ['units', 'mass'] as const
 const ItemQuantityKindSchema = openEnum(ITEM_QUANTITY_KINDS)
 
 /**
- * The scale fields every item quantity or supply now carries. Older indexers
+ * The scale fields every item quantity or supply now carries. `decimals`
+ * describes the quantity it sits next to (see {@link itemScale}). Older indexers
  * send neither; the SDK reports that as null ("unknown") and never guesses
  * from the item. Accepts `quantity_kind` and `quantityKind` on the wire.
  */
@@ -88,9 +90,12 @@ type ItemScaleWire = {
 export function itemScale(v: ItemScaleWire) {
   return {
     /**
-     * Decimal places of this item's base units: 0 for `units`, 9 for `mass`
-     * (quantities in 1e-9 kg). Null when the indexer did not say. Scale with
-     * `formatItemQuantity` / `fromBase`.
+     * Decimal places of the quantity next to it. Hangar balances and item
+     * supply are item base units: 0 for `units`, 9 for `mass` (1e-9 kg).
+     * Receipt balances (warehouse, marketplace, org vaults, sweepable,
+     * hauling cargo) are receipt units with `receiptDecimalsFor(item
+     * decimals)`: 4 for `mass` (0.0001 kg per unit), 0 for `units`. Null when
+     * the indexer did not say. Scale with `formatItemQuantity` / `fromBase`.
      */
     decimals: v.decimals ?? null,
     /** `units` or `mass`; null when the indexer did not say. */
@@ -717,7 +722,10 @@ export const AssetBalanceSchema = z
   .object({ asset_id: z.string(), amount: bigintString, ...itemScaleShape })
   .transform((v) => ({
     assetId: v.asset_id,
-    /** Base units; scale by `decimals`. */
+    /**
+     * Receipt units in the receipt sections, item base units in `hangar`;
+     * scale by `decimals`, which matches the section.
+     */
     amount: v.amount,
     ...itemScale(v),
   }))
@@ -739,13 +747,13 @@ export const InventoryBalancesSchema = z
   .transform((v) => ({
     storageUnitId: v.storage_unit_id,
     collectionId: v.collection_id,
-    /** Wallet-held receipt balances for `ownerAddress`. */
+    /** Wallet-held receipt balances for `ownerAddress`, in receipt units. */
     warehouse: v.warehouse,
-    /** Balance-manager-held balances for `tradingAccountId`. */
+    /** Balance-manager-held receipt balances for `tradingAccountId`, in receipt units. */
     marketplace: v.marketplace,
-    /** Hangar contents for `inventoryKey` (an owner_cap_id). */
+    /** Hangar contents for `inventoryKey` (an owner_cap_id), in item base units. */
     hangar: v.hangar,
-    /** Per-vault balances keyed by vault id, for `vaultIds`. */
+    /** Per-vault receipt balances keyed by vault id, for `vaultIds`, in receipt units. */
     orgVaults: v.org_vaults,
   }))
 
@@ -979,7 +987,7 @@ export const SweepableItemSchema = z
   .transform((v) => ({
     collectionId: v.collection_id,
     assetId: v.asset_id,
-    /** Base units; scale by `decimals`. */
+    /** Receipt units; scale by `decimals` (receipt decimals). */
     amount: v.amount,
     ...itemScale(v),
     /**

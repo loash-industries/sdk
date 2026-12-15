@@ -142,7 +142,7 @@ export const HaulingItemsSchema = z
   .transform((v) => ({
     collectionId: v.collection_id,
     assetId: v.asset_id,
-    /** Base units; scale by `decimals`. */
+    /** Receipt units; scale by `decimals` (receipt decimals). */
     quantity: v.quantity,
     ...itemScale(v),
     /** The hub the stack is at (cargo) or must reach (want); null if unlinked. */
@@ -373,7 +373,7 @@ const ObserverSchema = z
       ? {
           collectionId: v.fee.collection_id,
           assetId: v.fee.asset_id,
-          /** Item base units; scale by `decimals`. */
+          /** Receipt units; scale by `decimals` (receipt decimals). */
           quantity: v.fee.quantity,
           ...itemScale(v.fee),
         }

@@ -379,8 +379,10 @@ export type ItemSearchResult = z.output<typeof ItemSearchResultSchema>
 export type ItemSearchPage = z.output<typeof ItemSearchPageSchema>
 export type AssetBalance = z.output<typeof AssetBalanceSchema>
 /**
- * The scale an item quantity carries: `decimals` (0 for `units`, 9 for `mass`,
- * whose base unit is 1e-9 kg) and `quantityKind`. Both null when the indexer
+ * The scale an item quantity carries: `decimals`, which describes the quantity
+ * next to it, and `quantityKind`. Item base units (hangar, supply): 0 for
+ * `units`, 9 for `mass` (1e-9 kg). Receipt units (receipt balances, hauling
+ * cargo): 4 for `mass` (0.0001 kg), 0 for `units`. Both null when the indexer
  * did not report them.
  */
 export type ItemScale = ReturnType<typeof itemScale>
@@ -747,6 +749,7 @@ export interface DepositCurrencyParams {
 
 export interface DepositItemsParams {
   storageUnitId: string
+  /** `amount` is item base units (1e-9 kg for `mass`), as the hangar counts. */
   items: { assetId: string; amount: bigint }[]
 }
 
@@ -759,7 +762,8 @@ export interface WithdrawItemsParams {
   storageUnitId: string
   /**
    * Each listed asset is withdrawn from the trading account and redeemed into
-   * the hangar at the hub: `amount` items (`withdraw_multicoin`), or the full
+   * the hangar at the hub: `amount` receipt units (`withdraw_multicoin`;
+   * 0.0001 kg each for `mass`), or the full
    * balance when `amount` is omitted (`withdraw_all_multicoin`, the app's
    * sweep semantics).
    */
@@ -772,8 +776,12 @@ export interface LimitOrderParams {
   storageUnitId: string
   assetId: string
   side: OrderSide
-  /** Price in quote (CRED) base units per item (multicoin scaling = 1). */
+  /**
+   * Price in quote (CRED) base units per receipt unit (multicoin scaling = 1):
+   * per item for `units`, per 0.0001 kg for `mass`.
+   */
   price: bigint
+  /** Receipt units (0.0001 kg each for `mass`); a multiple of lot size. */
   quantity: bigint
   /** Epoch milliseconds; defaults to good-til-cancelled (MAX_U64). */
   expireAt?: bigint
@@ -794,6 +802,7 @@ export interface MarketOrderParams {
   storageUnitId: string
   assetId: string
   side: OrderSide
+  /** Receipt units (0.0001 kg each for `mass`). */
   quantity: bigint
   /**
    * Required for market buys — the CRED cost including the taker fee,

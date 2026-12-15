@@ -581,7 +581,7 @@ export const readTools: ToolDef[] = [
     name: 'account_balances_at_hub',
     title: 'Check balances at a hub',
     description:
-      'Item balances at one hub, in up to four sections: `marketplace` (deposited in a trading account), `warehouse` (receipts in a wallet), `hangar` (an owner_cap_id’s hangar) and `orgVaults` (organization receipt vaults). Each section is filled only when its selector is given — name at least one. Items only: CRED lives on the fullnode, so use account_currency_balances for it. Amounts are base units as decimal strings, each with its item’s decimals and quantityKind (mass: 1e-9 kg at decimals 9; null = unknown). Costs 50 CU.',
+      'Item balances at one hub, in up to four sections: `marketplace` (deposited in a trading account), `warehouse` (receipts in a wallet), `hangar` (an owner_cap_id’s hangar) and `orgVaults` (organization receipt vaults). Each section is filled only when its selector is given — name at least one. Items only: CRED lives on the fullnode, so use account_currency_balances for it. Amounts are decimal strings with decimals and quantityKind: hangar in item base units (mass: 1e-9 kg, decimals 9), the other sections in receipt units (mass: 0.0001 kg, decimals 4); null = unknown. Costs 50 CU.',
     kind: 'read',
     sdkPath: 'balances.atHub',
     inputShape: {

@@ -668,13 +668,28 @@ resting on a book can still fill. See DESIGN-ARMATURE.md §14.
 - All prices, quantities, and amounts are **`bigint` in raw base units**;
   timestamps are epoch **milliseconds**. Items are identified by `assetId`
   (numeric item-type id as a string).
-- Item quantities are base units of the item's variant. Supply, balance,
-  sweepable and hauling-cargo reads carry `decimals` and `quantityKind`:
-  `units` counts whole items (decimals 0), `mass` is in 1e-9 kg (decimals 9).
-  Both are `null` from an indexer that predates them; don't assume whole
-  items then. `formatItemQuantity(quantity, row)` scales one for display and
-  returns `null` when the scale is unknown.
-- Item pools price in CRED base units per item (no price scaling). Pool
+- Item quantities come in two scales. Supply, balance, sweepable and
+  hauling-cargo reads carry `decimals` and `quantityKind`, and `decimals`
+  describes the quantity it sits next to:
+  - **Item base units** — hangar balances and item supply (`searchItems`,
+    `itemVariants`): `units` counts whole items (decimals 0), `mass` is in
+    1e-9 kg (decimals 9).
+  - **Receipt units** — warehouse receipts and everything held as one
+    (warehouse, marketplace and orgVaults balances, sweepable items, hauling
+    cargo, order quantities): one unit of a `mass` item is 0.0001 kg
+    (decimals 4); a `units` item is still one item (decimals 0).
+    `receiptDecimalsFor(itemDecimals)` and `receiptUnitFor(itemDecimals)`
+    (base units per receipt unit, `100_000n` for mass) mirror the
+    warehouse_receipts contract.
+
+  Depositing items (`account.depositItems`) takes item base units; anything
+  that moves a receipt (withdrawals, orders, sweeps, transfers, hauling
+  cargo) takes receipt units. `decimals` and `quantityKind` are `null` from an
+  indexer that predates them; don't assume whole items then.
+  `formatItemQuantity(quantity, row)` scales one for display and returns
+  `null` when the scale is unknown.
+- Item pools price in CRED base units per receipt unit (no price scaling):
+  per item for `units`, per 0.0001 kg for `mass`. Pool
   metadata carries the base/quote `decimals` for display conversion via
   `toBase`/`fromBase`, and `feeRateScaled` — the pool's entry-tier taker rate.
 - Fees are quote-denominated, `floor(quote × rate / 1e9)`, and **both sides

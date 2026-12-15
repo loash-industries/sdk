@@ -17,7 +17,7 @@ const agreementShape = {
 
 const item = z.object({
   assetId: z.string().describe('Item asset id, e.g. "78437".'),
-  quantity: u64.describe('Item base units, as a decimal string.'),
+  quantity: u64.describe('Receipt units, as a decimal string.'),
 })
 
 const principal = z.discriminatedUnion('kind', [

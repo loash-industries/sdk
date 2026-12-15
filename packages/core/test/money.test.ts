@@ -10,7 +10,36 @@ import {
   formatItemQuantity,
   ITEM_MASS_DECIMALS,
   ITEM_UNITS_DECIMALS,
+  receiptDecimalsFor,
+  receiptUnitFor,
 } from '../src/money'
+
+describe('receipt units', () => {
+  it('caps receipt decimals at 4, like vault::receipt_decimals_for', () => {
+    expect(receiptDecimalsFor(ITEM_MASS_DECIMALS)).toBe(4)
+    expect(receiptDecimalsFor(5)).toBe(4)
+    expect(receiptDecimalsFor(4)).toBe(4)
+    expect(receiptDecimalsFor(2)).toBe(2)
+    expect(receiptDecimalsFor(ITEM_UNITS_DECIMALS)).toBe(0)
+  })
+
+  it('sizes a receipt unit in item base units, like vault::unit_for_decimals', () => {
+    // Mass: 1 receipt unit = 1e5 base units = 0.0001 kg.
+    expect(receiptUnitFor(ITEM_MASS_DECIMALS)).toBe(100_000n)
+    expect(receiptUnitFor(5)).toBe(10n)
+    expect(receiptUnitFor(4)).toBe(1n)
+    expect(receiptUnitFor(ITEM_UNITS_DECIMALS)).toBe(1n)
+  })
+
+  it('converts a deposit to receipt units and displays both alike', () => {
+    const quantity = 2_500_000_000n // 2.5 kg in base units
+    const amount = quantity / receiptUnitFor(9)
+    expect(amount).toBe(25_000n)
+    expect(
+      formatItemQuantity(amount, { decimals: receiptDecimalsFor(9) }),
+    ).toBe(formatItemQuantity(quantity, { decimals: 9 }))
+  })
+})
 
 describe('formatItemQuantity', () => {
   it('scales a Mass quantity (1e-9 kg base units) to kg', () => {

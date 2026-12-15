@@ -367,6 +367,12 @@ export function withdrawMulticoinWithCap(
 // `core::entity::borrow_access` / `return_access` on the player's docked ship.
 // That port waits on the Cycle 8 world and warehouse_receipts publishes.
 // Only the `trading_account::deposit_multicoin` leg is Cycle 8 already.
+// The port must also respect receipt units: `deposit_for_receipt` /
+// `check_in` take `&mut VaultConfig` (it records each asset's item decimals;
+// `tx.object` resolves the shared input as mutable from the signature) and
+// take item base units, but mint `quantity / receiptUnitFor(decimals)`
+// receipt units (0.0001 kg each for mass), while redeem takes receipt units.
+// Hangar quantities and wallet-receipt amounts are not interchangeable then.
 
 /**
  * `receipt::redeem_receipt(balance, ssu, character, vaultConfig, collection, isOwner)`

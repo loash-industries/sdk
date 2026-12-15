@@ -325,6 +325,9 @@ export interface SourceItemBalanceParams {
 // `character::borrow_owner_cap` and no per-player SSU hangar slots. This
 // becomes keyed by ship `AccessCap` id and uses `core::entity::borrow_access`
 // / `return_access`, with warehouse_receipts `port::check_in` / `check_out`.
+// `check_in` takes `&mut VaultConfig` and item base units and mints receipt
+// units, so the hangar leg's quantity must be scaled by `receiptUnitFor`
+// against the receipt amount being sourced (see transactions.ts).
 
 /**
  * The OwnerCaps a transaction has borrowed for hangar deposits, each borrowed

@@ -64,7 +64,7 @@ const paging = {
 const address = suiAddress.describe('The player wallet address.')
 
 const AMOUNTS =
-  'Amounts (reward, collateral, fees, quantities) are raw base units as decimal strings; scale currency amounts by the currency decimals and item quantities by their decimals (null = unknown).'
+  'Amounts (reward, collateral, fees, quantities) are raw base units as decimal strings; scale currency amounts by the currency decimals and item quantities (receipt units) by their decimals (null = unknown).'
 
 export const haulingTools: ToolDef[] = [
   {

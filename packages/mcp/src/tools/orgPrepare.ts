@@ -37,6 +37,9 @@ import type { ToolDef } from './types.js'
  * `proposed` result means the board still has to vote.
  */
 
+/** An item amount held as a warehouse receipt (0.0001 kg for Mass). */
+const receiptUnits = u64.describe('Receipt units.')
+
 const orderFlagsShape = {
   orderType: z
     .number()
@@ -810,7 +813,7 @@ export const orgPrepareTools: ToolDef[] = [
       assetId: z.string(),
       side: orderSide,
       price: u64,
-      quantity: u64,
+      quantity: receiptUnits,
       expireAt: u64
         .optional()
         .describe('Epoch ms; defaults to good-til-cancelled.'),
@@ -856,7 +859,7 @@ export const orgPrepareTools: ToolDef[] = [
       storageUnitId: objectId,
       assetId: z.string(),
       side: orderSide,
-      quantity: u64,
+      quantity: receiptUnits,
       quoteType: z.string().optional(),
       selfMatchingOption: orderFlagsShape.selfMatchingOption,
     },
@@ -922,7 +925,7 @@ export const orgPrepareTools: ToolDef[] = [
       storageUnitId: objectId,
       assetId: z.string(),
       price: u64,
-      quantity: u64,
+      quantity: receiptUnits,
       depositAmount: u64.optional(),
       bidFeeRate: u64
         .optional()
@@ -970,8 +973,8 @@ export const orgPrepareTools: ToolDef[] = [
       storageUnitId: objectId,
       assetId: z.string(),
       price: u64,
-      quantity: u64,
-      vaultQuantity: u64.optional(),
+      quantity: receiptUnits,
+      vaultQuantity: receiptUnits.optional(),
       vaultId: objectId.optional(),
       registrantOrgId: objectId
         .optional()
@@ -1230,7 +1233,7 @@ export const orgPrepareTools: ToolDef[] = [
       ...actingShape,
       storageUnitId: objectId,
       assetId: u64,
-      amount: u64,
+      amount: receiptUnits,
       vaultId: objectId.optional(),
       registrantOrgId: objectId.optional(),
       collectionId: objectId.optional(),
@@ -1351,7 +1354,7 @@ export const orgPrepareTools: ToolDef[] = [
       items: z
         .array(z.object({ assetId: u64, amount: u64 }))
         .min(1)
-        .describe('Asset ids and amounts, as decimal strings.'),
+        .describe('Asset ids and receipt-unit amounts, as decimal strings.'),
       registrantOrgId: objectId.optional(),
       vaultId: objectId.optional(),
     },
@@ -1382,7 +1385,7 @@ export const orgPrepareTools: ToolDef[] = [
     inputShape: {
       ...actingShape,
       storageUnitId: objectId,
-      items: z.array(z.object({ assetId: u64, amount: u64 })).min(1),
+      items: z.array(z.object({ assetId: u64, amount: receiptUnits })).min(1),
       to: z.enum(['wallet', 'hangar']).optional(),
       characterId: objectId.optional(),
       registrantOrgId: objectId.optional(),
