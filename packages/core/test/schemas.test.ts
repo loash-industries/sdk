@@ -9,14 +9,18 @@ import {
   HubLocationSchema,
   HubVaultSchema,
   InventoryBalancesSchema,
+  ItemSearchPageSchema,
+  ItemVariantsPageSchema,
   OpenOrdersPageSchema,
   OrderbookSchema,
   FillsPageSchema,
   PoolMetadataSchema,
   PoolResolveSchema,
+  SweepableSchema,
   TradesPageSchema,
   parseWith,
 } from '../src/schemas'
+import { HaulingItemsSchema } from '../src/hauling/schemas'
 import { TriexClientError, TriexError } from '../src/errors'
 
 const HEX = '0x7f3a9b2c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8'
@@ -191,10 +195,154 @@ describe('InventoryBalancesSchema', () => {
       hangar: [],
       org_vaults: { [HEX]: [{ asset_id: '70810', amount: '2' }] },
     })
-    expect(parsed.warehouse[0]).toEqual({ assetId: '70810', amount: 5n })
+    // An indexer that predates item variants sends no scale: null, not a guess.
+    expect(parsed.warehouse[0]).toEqual({
+      assetId: '70810',
+      amount: 5n,
+      decimals: null,
+      quantityKind: null,
+    })
     expect(parsed.marketplace[0].amount).toBe(11n)
     expect(parsed.hangar).toEqual([])
     expect(parsed.orgVaults[HEX][0].amount).toBe(2n)
+  })
+})
+
+describe('item quantity scale (decimals / quantityKind)', () => {
+  it('passes a Mass balance’s decimals and kind through, amount unscaled', () => {
+    const parsed = InventoryBalancesSchema.parse({
+      storage_unit_id: HEX,
+      collection_id: HEX,
+      warehouse: [],
+      marketplace: [],
+      hangar: [
+        {
+          asset_id: '77811',
+          amount: '2500000000',
+          decimals: 9,
+          quantity_kind: 'mass',
+        },
+        { asset_id: '70810', amount: '3', decimals: 0, quantity_kind: 'units' },
+      ],
+      org_vaults: {},
+    })
+    expect(parsed.hangar).toEqual([
+      {
+        assetId: '77811',
+        amount: 2_500_000_000n,
+        decimals: 9,
+        quantityKind: 'mass',
+      },
+      { assetId: '70810', amount: 3n, decimals: 0, quantityKind: 'units' },
+    ])
+  })
+
+  it('accepts camelCase quantityKind, explicit nulls and a new kind', () => {
+    const balance = (extra: object) =>
+      InventoryBalancesSchema.parse({
+        storage_unit_id: HEX,
+        collection_id: HEX,
+        warehouse: [{ asset_id: '1', amount: '1', ...extra }],
+        marketplace: [],
+        hangar: [],
+        org_vaults: {},
+      }).warehouse[0]
+    expect(balance({ decimals: 9, quantityKind: 'mass' })).toMatchObject({
+      decimals: 9,
+      quantityKind: 'mass',
+    })
+    expect(balance({ decimals: null, quantity_kind: null })).toMatchObject({
+      decimals: null,
+      quantityKind: null,
+    })
+    expect(balance({ decimals: 3, quantity_kind: 'volume' })).toMatchObject({
+      decimals: 3,
+      quantityKind: 'volume',
+    })
+  })
+
+  it('carries the scale on item variants, search supply, sweepable and hauling items', () => {
+    const variant = {
+      asset_id: '77811',
+      variant_id: '4',
+      name: null,
+      supply: '7000000000',
+      storage_units: 2,
+      last_seen_ms: 5,
+      decimals: 9,
+      quantity_kind: 'mass',
+    }
+    const page = ItemVariantsPageSchema.parse({
+      type_id: '77811',
+      name: 'Fuel',
+      supply: '7000000000',
+      variant_count: 1,
+      as_of_ms: 5,
+      variants: [variant],
+      next_cursor: null,
+      prev_cursor: null,
+      decimals: 9,
+      quantity_kind: 'mass',
+    })
+    expect(page).toMatchObject({ decimals: 9, quantityKind: 'mass' })
+    expect(page.variants[0]).toMatchObject({
+      supply: 7_000_000_000n,
+      decimals: 9,
+      quantityKind: 'mass',
+    })
+
+    const search = ItemSearchPageSchema.parse({
+      data: [
+        {
+          asset_id: '77811',
+          name: 'Fuel',
+          symbol: null,
+          mass: 1,
+          recipes: [],
+          supply: {
+            supply: '7000000000',
+            variant_count: 1,
+            as_of_ms: 5,
+            decimals: 9,
+            quantity_kind: 'mass',
+          },
+          variants: [variant],
+        },
+      ],
+    })
+    expect(search.items[0].supply).toMatchObject({
+      decimals: 9,
+      quantityKind: 'mass',
+    })
+    expect(search.items[0].variants[0].quantityKind).toBe('mass')
+
+    const sweep = SweepableSchema.parse({
+      trading_account_id: HEX,
+      as_of_checkpoint: null,
+      pools: [],
+      items: [
+        {
+          collection_id: HEX,
+          asset_id: '77811',
+          amount: '1',
+          storage_unit_id: null,
+          vault_config_id: null,
+          decimals: 9,
+          quantity_kind: 'mass',
+        },
+      ],
+    })
+    expect(sweep.items[0]).toMatchObject({ decimals: 9, quantityKind: 'mass' })
+
+    const cargo = HaulingItemsSchema.parse({
+      collection_id: HEX,
+      asset_id: '70810',
+      quantity: '4',
+      hub_id: null,
+      hub_name: null,
+      verified: true,
+    })
+    expect(cargo).toMatchObject({ decimals: null, quantityKind: null })
   })
 })
 

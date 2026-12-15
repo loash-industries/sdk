@@ -266,7 +266,7 @@ export const worldTools: ToolDef[] = [
     name: 'world_item_variants',
     title: 'List an item’s variants in storage',
     description:
-      'One item type’s keys — the plain item and each neotype variant — that have units in live storage units, ranked by supply (default) or by how many storage units hold them, with the type’s total supply. Supply is a decimal string; variantId is null for the plain item. A 5-minute snapshot. Page down the ranking by passing nextCursor as `before`, up with prevCursor as `after`. market_search_items with variants gives the top few per match. Voidwire only. Costs 30 CU.',
+      'One item type’s keys — the plain item and each neotype variant — that have units in live storage units, ranked by supply (default) or by how many storage units hold them, with the type’s total supply. Supply is base units as a decimal string, with decimals and quantityKind per key (Mass quantities are in 1e-9 kg when decimals is 9; null = unknown); variantId is null for the plain item. A 5-minute snapshot. Page down the ranking by passing nextCursor as `before`, up with prevCursor as `after`. market_search_items with variants gives the top few per match. Voidwire only. Costs 30 CU.',
     kind: 'read',
     sdkPath: 'world.itemVariants',
     inputShape: {

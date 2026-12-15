@@ -18,6 +18,7 @@ import {
   iterateLeaderboard,
   IndexerClient,
 } from '@trinaryex/core'
+import { formatItemQuantity } from '../src/index'
 import { ReadOnlyClient } from '../src/ReadOnlyClient'
 import { TriexClient } from '../src/TriexClient'
 
@@ -461,6 +462,48 @@ describe('market, characters and world', () => {
       variants: [{ assetId: '97937', supply: 600n, storageUnits: 4 }],
       nextCursor: 'b',
     })
+    // An indexer without variant scales reports them as unknown.
+    expect(page).toMatchObject({ decimals: null, quantityKind: null })
+    expect(page.variants[0]).toMatchObject({
+      decimals: null,
+      quantityKind: null,
+    })
+  })
+
+  it('passes a Mass variant’s decimals and quantity kind through', async () => {
+    mockFetch([
+      {
+        type_id: '77811',
+        name: 'Fuel',
+        supply: '2500000000',
+        variant_count: 1,
+        as_of_ms: 5,
+        decimals: 9,
+        quantity_kind: 'mass',
+        variants: [
+          {
+            asset_id: '17257178595',
+            variant_id: '4',
+            name: null,
+            supply: '2500000000',
+            storage_units: 1,
+            last_seen_ms: 5,
+            decimals: 9,
+            quantity_kind: 'mass',
+          },
+        ],
+        next_cursor: null,
+        prev_cursor: null,
+      },
+    ])
+    const page = await client.itemVariants('77811')
+    const [v] = page.variants
+    expect(v).toMatchObject({
+      supply: 2_500_000_000n,
+      decimals: 9,
+      quantityKind: 'mass',
+    })
+    expect(formatItemQuantity(v.supply, v)).toBe('2.5')
   })
 })
 

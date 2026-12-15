@@ -264,7 +264,9 @@ describe('token budgets', () => {
     // +700 for the three Voidwire market reads it brings along.
     // +350: prepare_clean_expired_orders (Cycle 8's permissionless sweep of
     // expired item orders; measured 16_930).
-    'markets:write': 16_950,
+    // +50: item decimals / quantityKind on the supply and balance reads, and
+    // base units on the item quantity inputs (measured 16_969).
+    'markets:write': 17_000,
     // +7 indexed coin-pool reads (markets, all resting orders, the tape,
     // metadata, one order, account fills and trades).
     coins: 5_500,

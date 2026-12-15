@@ -668,7 +668,11 @@ export class IndexerClient {
   /**
    * Hub-scoped item balances. Sections come back empty unless their selecting
    * parameter is passed: `address` → warehouse, `tradingAccountId` →
-   * marketplace, `inventoryKey` → hangar, `vaultIds` → orgVaults. 50 CU.
+   * marketplace, `inventoryKey` → hangar, `vaultIds` → orgVaults. Each
+   * amount carries `decimals` and `quantityKind` (null from an indexer that
+   * predates them): hangar amounts are item base units (`mass`: 1e-9 kg,
+   * decimals 9); warehouse, marketplace and orgVaults are receipt units
+   * (`mass`: 0.0001 kg, decimals 4). 50 CU.
    */
   async inventoryBalances(
     params: BalancesAtHubParams & { tradingAccountId?: string },
@@ -1164,7 +1168,9 @@ export class IndexerClient {
   /**
    * An item type's keys (the plain item and each neotype variant) with units
    * in live storage units, ranked by supply or by storage units holding
-   * them. A 5-minute snapshot. Voidwire only. 30 CU.
+   * them. Supplies are base units; each key carries its `decimals` and
+   * `quantityKind` (`mass` is 1e-9 kg at decimals 9). A 5-minute snapshot.
+   * Voidwire only. 30 CU.
    * @throws `ItemNotFound`; `NotOnGateway` on `gateway: 'triex'`.
    */
   async itemVariants(

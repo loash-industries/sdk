@@ -57,6 +57,52 @@ export function openEnum<const T extends readonly [string, ...string[]]>(
     .transform((v) => v as T[number] | (string & NonNullable<unknown>))
 }
 
+// ─── Item quantity scale (cycle 8 neotype variants) ─────────────────────────
+
+/**
+ * How an item variant counts: `units` are whole items (decimals 0), `mass` is
+ * kilograms in 1e-9 kg base units (decimals 9). Warehouse receipts of a `mass`
+ * item count in coarser receipt units (0.0001 kg, decimals 4): see
+ * {@link itemScale}. Open: a kind added upstream still parses.
+ */
+export const ITEM_QUANTITY_KINDS = ['units', 'mass'] as const
+const ItemQuantityKindSchema = openEnum(ITEM_QUANTITY_KINDS)
+
+/**
+ * The scale fields every item quantity or supply now carries. `decimals`
+ * describes the quantity it sits next to (see {@link itemScale}). Older indexers
+ * send neither; the SDK reports that as null ("unknown") and never guesses
+ * from the item. Accepts `quantity_kind` and `quantityKind` on the wire.
+ */
+export const itemScaleShape = {
+  decimals: z.number().int().nonnegative().nullish(),
+  quantity_kind: ItemQuantityKindSchema.nullish(),
+  quantityKind: ItemQuantityKindSchema.nullish(),
+}
+
+type ItemScaleWire = {
+  decimals?: number | null
+  quantity_kind?: z.output<typeof ItemQuantityKindSchema> | null
+  quantityKind?: z.output<typeof ItemQuantityKindSchema> | null
+}
+
+/** Maps {@link itemScaleShape} to `{ decimals, quantityKind }`, null when absent. */
+export function itemScale(v: ItemScaleWire) {
+  return {
+    /**
+     * Decimal places of the quantity next to it. Hangar balances and item
+     * supply are item base units: 0 for `units`, 9 for `mass` (1e-9 kg).
+     * Receipt balances (warehouse, marketplace, org vaults, sweepable,
+     * hauling cargo) are receipt units with `receiptDecimalsFor(item
+     * decimals)`: 4 for `mass` (0.0001 kg per unit), 0 for `units`. Null when
+     * the indexer did not say. Scale with `formatItemQuantity` / `fromBase`.
+     */
+    decimals: v.decimals ?? null,
+    /** `units` or `mass`; null when the indexer did not say. */
+    quantityKind: v.quantity_kind ?? v.quantityKind ?? null,
+  }
+}
+
 // ─── Discovery (#6) ──────────────────────────────────────────────────────────
 
 export const DiscoveryOrderSchema = z
@@ -610,9 +656,12 @@ const ItemSupplySummarySchema = z
     supply: bigintString,
     variant_count: z.number(),
     as_of_ms: z.number(),
+    ...itemScaleShape,
   })
   .transform((v) => ({
+    /** Base units; scale by `decimals`. */
     supply: v.supply,
+    ...itemScale(v),
     variantCount: v.variant_count,
     asOfMs: v.as_of_ms,
   }))
@@ -626,13 +675,16 @@ const ItemVariantSupplySchema = z
     supply: bigintString,
     storage_units: z.number(),
     last_seen_ms: z.number(),
+    ...itemScaleShape,
   })
   .transform((v) => ({
     assetId: v.asset_id,
     /** Null for the plain (non-variant) item. */
     variantId: v.variant_id,
     name: v.name,
+    /** Base units; scale by `decimals`. */
     supply: v.supply,
+    ...itemScale(v),
     /** Storage units holding it. */
     storageUnits: v.storage_units,
     lastSeenMs: v.last_seen_ms,
@@ -667,8 +719,16 @@ export const ItemSearchPageSchema = z
 // ─── Inventory balances (#2) ─────────────────────────────────────────────────
 
 export const AssetBalanceSchema = z
-  .object({ asset_id: z.string(), amount: bigintString })
-  .transform((v) => ({ assetId: v.asset_id, amount: v.amount }))
+  .object({ asset_id: z.string(), amount: bigintString, ...itemScaleShape })
+  .transform((v) => ({
+    assetId: v.asset_id,
+    /**
+     * Receipt units in the receipt sections, item base units in `hangar`;
+     * scale by `decimals`, which matches the section.
+     */
+    amount: v.amount,
+    ...itemScale(v),
+  }))
 
 /**
  * `GET /v1/inventory/balances` — hub-scoped ITEM balances. Currency (CRED)
@@ -687,13 +747,13 @@ export const InventoryBalancesSchema = z
   .transform((v) => ({
     storageUnitId: v.storage_unit_id,
     collectionId: v.collection_id,
-    /** Wallet-held receipt balances for `ownerAddress`. */
+    /** Wallet-held receipt balances for `ownerAddress`, in receipt units. */
     warehouse: v.warehouse,
-    /** Balance-manager-held balances for `tradingAccountId`. */
+    /** Balance-manager-held receipt balances for `tradingAccountId`, in receipt units. */
     marketplace: v.marketplace,
-    /** Hangar contents for `inventoryKey` (an owner_cap_id). */
+    /** Hangar contents for `inventoryKey` (an owner_cap_id), in item base units. */
     hangar: v.hangar,
-    /** Per-vault balances keyed by vault id, for `vaultIds`. */
+    /** Per-vault receipt balances keyed by vault id, for `vaultIds`, in receipt units. */
     orgVaults: v.org_vaults,
   }))
 
@@ -922,11 +982,14 @@ export const SweepableItemSchema = z
     // yet. Requiring them made one unlinked item fail the whole manifest.
     storage_unit_id: z.string().nullable(),
     vault_config_id: z.string().nullable(),
+    ...itemScaleShape,
   })
   .transform((v) => ({
     collectionId: v.collection_id,
     assetId: v.asset_id,
+    /** Receipt units; scale by `decimals` (receipt decimals). */
     amount: v.amount,
+    ...itemScale(v),
     /**
      * Hub backing the item's collection. EMPTY STRING while the indexer has
      * not linked the collection to a hub yet (wire `null`) — the same
@@ -2330,13 +2393,15 @@ export const ItemVariantsPageSchema = z
     variants: z.array(ItemVariantSupplySchema),
     next_cursor: z.string().nullable(),
     prev_cursor: z.string().nullable(),
+    ...itemScaleShape,
   })
   .transform((v) => ({
     /** The base item type. */
     typeId: v.type_id,
     name: v.name,
-    /** Units in storage over every key of the type. */
+    /** Base units in storage over every key of the type; scale by `decimals`. */
     supply: v.supply,
+    ...itemScale(v),
     variantCount: v.variant_count,
     /** Snapshot time, epoch ms (rebuilt every 5 minutes). */
     asOfMs: v.as_of_ms,

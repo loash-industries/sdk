@@ -1443,7 +1443,9 @@ export interface OrgLimitOrderParams extends OrderFlags {
   storageUnitId: string
   assetId: string
   side: OrderSide
+  /** CRED base units per receipt unit. */
   price: bigint
+  /** Receipt units (0.0001 kg each for `mass` items). */
   quantity: bigint
   /** Epoch ms; defaults to good-til-cancelled. */
   expireAt?: bigint
