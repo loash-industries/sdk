@@ -668,6 +668,12 @@ resting on a book can still fill. See DESIGN-ARMATURE.md §14.
 - All prices, quantities, and amounts are **`bigint` in raw base units**;
   timestamps are epoch **milliseconds**. Items are identified by `assetId`
   (numeric item-type id as a string).
+- Item quantities are base units of the item's variant. Supply, balance,
+  sweepable and hauling-cargo reads carry `decimals` and `quantityKind`:
+  `units` counts whole items (decimals 0), `mass` is in 1e-9 kg (decimals 9).
+  Both are `null` from an indexer that predates them; don't assume whole
+  items then. `formatItemQuantity(quantity, row)` scales one for display and
+  returns `null` when the scale is unknown.
 - Item pools price in CRED base units per item (no price scaling). Pool
   metadata carries the base/quote `decimals` for display conversion via
   `toBase`/`fromBase`, and `feeRateScaled` — the pool's entry-tier taker rate.

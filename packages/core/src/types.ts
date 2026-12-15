@@ -4,6 +4,7 @@ import type { Transaction } from '@mysten/sui/transactions'
 // satisfies); `@mysten/sui` v2 no longer type-exports a `SuiClient` name.
 import type { ClientWithCoreApi } from '@mysten/sui/client'
 import type { z } from 'zod'
+import type { itemScale } from './schemas'
 import type {
   CharacterSummarySchema,
   HubLeaderboardEntrySchema,
@@ -377,6 +378,14 @@ export type ItemRecipe = z.output<typeof ItemRecipeSchema>
 export type ItemSearchResult = z.output<typeof ItemSearchResultSchema>
 export type ItemSearchPage = z.output<typeof ItemSearchPageSchema>
 export type AssetBalance = z.output<typeof AssetBalanceSchema>
+/**
+ * The scale an item quantity carries: `decimals` (0 for `units`, 9 for `mass`,
+ * whose base unit is 1e-9 kg) and `quantityKind`. Both null when the indexer
+ * did not report them.
+ */
+export type ItemScale = ReturnType<typeof itemScale>
+/** `units` or `mass`; open, so a kind added upstream still type-checks. */
+export type ItemQuantityKind = NonNullable<ItemScale['quantityKind']>
 export type InventoryBalances = z.output<typeof InventoryBalancesSchema>
 export type OpenOrder = z.output<typeof OpenOrderSchema>
 export type OpenOrdersPage = z.output<typeof OpenOrdersPageSchema>

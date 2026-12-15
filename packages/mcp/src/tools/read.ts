@@ -56,7 +56,7 @@ export const readTools: ToolDef[] = [
     name: 'market_search_items',
     title: 'Search items',
     description:
-      'Resolve an EVE Frontier item name to its asset id, with fuzzy matching. With variants, each match also reports how many units are in live storage units, over all its keys, and its top keys (the plain item and neotype variants) by supply or by storage units holding them. Supply is a decimal string. Costs 50 CU.',
+      'Resolve an EVE Frontier item name to its asset id, with fuzzy matching. With variants, each match also reports how many units are in live storage units, over all its keys, and its top keys (the plain item and neotype variants) by supply or by storage units holding them. Supply is base units as a decimal string, with decimals and quantityKind (null = unknown). Costs 50 CU.',
     kind: 'read',
     sdkPath: 'market.searchItems',
     inputShape: {
@@ -581,7 +581,7 @@ export const readTools: ToolDef[] = [
     name: 'account_balances_at_hub',
     title: 'Check balances at a hub',
     description:
-      'Item balances at one hub, in up to four sections: `marketplace` (deposited in a trading account), `warehouse` (receipts in a wallet), `hangar` (an owner_cap_id’s hangar) and `orgVaults` (organization receipt vaults). Each section is filled only when its selector is given — name at least one. Items only: CRED lives on the fullnode, so use account_currency_balances for it. Amounts are base units as decimal strings. Costs 50 CU.',
+      'Item balances at one hub, in up to four sections: `marketplace` (deposited in a trading account), `warehouse` (receipts in a wallet), `hangar` (an owner_cap_id’s hangar) and `orgVaults` (organization receipt vaults). Each section is filled only when its selector is given — name at least one. Items only: CRED lives on the fullnode, so use account_currency_balances for it. Amounts are base units as decimal strings, each with its item’s decimals and quantityKind (mass: 1e-9 kg at decimals 9; null = unknown). Costs 50 CU.',
     kind: 'read',
     sdkPath: 'balances.atHub',
     inputShape: {

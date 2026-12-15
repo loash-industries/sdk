@@ -7,7 +7,28 @@ import {
   computeAskProceeds,
   estimateMarketBuyCost,
   estimateMarketSellProceeds,
+  formatItemQuantity,
+  ITEM_MASS_DECIMALS,
+  ITEM_UNITS_DECIMALS,
 } from '../src/money'
+
+describe('formatItemQuantity', () => {
+  it('scales a Mass quantity (1e-9 kg base units) to kg', () => {
+    expect(
+      formatItemQuantity(2_500_000_000n, { decimals: ITEM_MASS_DECIMALS }),
+    ).toBe('2.5')
+    expect(formatItemQuantity(1n, { decimals: 9 })).toBe('0.000000001')
+  })
+
+  it('leaves a Units quantity as whole items', () => {
+    expect(formatItemQuantity(7n, { decimals: ITEM_UNITS_DECIMALS })).toBe('7')
+  })
+
+  it('returns null when the scale is unknown rather than guessing', () => {
+    expect(formatItemQuantity(7n, { decimals: null })).toBeNull()
+    expect(formatItemQuantity(7n, {})).toBeNull()
+  })
+})
 
 describe('toBase / fromBase', () => {
   it('round-trips whole and fractional amounts', () => {

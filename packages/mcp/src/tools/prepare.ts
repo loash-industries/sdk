@@ -305,7 +305,7 @@ export const prepareTools: ToolDef[] = [
       items: z
         .array(z.object({ assetId: z.string(), amount: u64 }))
         .min(1)
-        .describe('Items to deposit, by asset id and whole-unit amount.'),
+        .describe('Items to deposit, by asset id and base-unit amount.'),
     },
     handler: (ctx, args) =>
       prepared(
@@ -448,7 +448,7 @@ export const prepareTools: ToolDef[] = [
       side: orderSide,
       price: u64.describe('CRED base units per item.'),
       quantity: u64.describe(
-        'Whole item units; must be a multiple of lot size.',
+        'Item base units; must be a multiple of lot size.',
       ),
       expireAt: u64
         .optional()

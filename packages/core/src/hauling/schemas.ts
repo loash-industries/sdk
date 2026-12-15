@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { bigintString, openEnum } from '../schemas'
+import { bigintString, itemScale, itemScaleShape, openEnum } from '../schemas'
 
 /**
  * Hauling agreements — the gateway's `/v1/agreements*` reads, wire → domain.
@@ -137,11 +137,14 @@ export const HaulingItemsSchema = z
     hub_id: z.string().nullable(),
     hub_name: z.string().nullable(),
     verified: z.boolean(),
+    ...itemScaleShape,
   })
   .transform((v) => ({
     collectionId: v.collection_id,
     assetId: v.asset_id,
+    /** Base units; scale by `decimals`. */
     quantity: v.quantity,
+    ...itemScale(v),
     /** The hub the stack is at (cargo) or must reach (want); null if unlinked. */
     hubId: v.hub_id,
     hubName: v.hub_name,
@@ -359,6 +362,7 @@ const ObserverSchema = z
         collection_id: z.string(),
         asset_id: z.string(),
         quantity: bigintString,
+        ...itemScaleShape,
       })
       .nullable(),
   })
@@ -369,7 +373,9 @@ const ObserverSchema = z
       ? {
           collectionId: v.fee.collection_id,
           assetId: v.fee.asset_id,
+          /** Item base units; scale by `decimals`. */
           quantity: v.fee.quantity,
+          ...itemScale(v.fee),
         }
       : null,
   }))

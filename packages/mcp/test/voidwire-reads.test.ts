@@ -250,3 +250,41 @@ describe('Voidwire reads reach the endpoint their inputs describe', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('world_item_variants', () => {
+  it('answers each key’s decimals and quantityKind, supply left in base units', async () => {
+    const mass = { decimals: 9, quantity_kind: 'mass' }
+    captureFetch({
+      type_id: '77811',
+      name: 'Fuel',
+      supply: '2500000000',
+      variant_count: 1,
+      as_of_ms: 0,
+      variants: [
+        {
+          asset_id: '17257178595',
+          variant_id: '4',
+          name: null,
+          supply: '2500000000',
+          storage_units: 1,
+          last_seen_ms: 0,
+          ...mass,
+        },
+      ],
+      next_cursor: null,
+      prev_cursor: null,
+      ...mass,
+    })
+    const res = await tool('world_item_variants').handler(
+      createContext('tenant-key', voidwire, {} as any),
+      { typeId: '77811' },
+    )
+    const out = JSON.parse((res.content[0] as { text: string }).text)
+    expect(out).toMatchObject({ supply: '2500000000', decimals: 9 })
+    expect(out.variants[0]).toMatchObject({
+      supply: '2500000000',
+      decimals: 9,
+      quantityKind: 'mass',
+    })
+  })
+})

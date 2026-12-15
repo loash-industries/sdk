@@ -58,6 +58,28 @@ export function fromBase(base: bigint, decimals: number): string {
   return frac ? `${sign}${whole}.${frac}` : `${sign}${whole}`
 }
 
+/** Decimals of a `units` item variant: base units are whole items. */
+export const ITEM_UNITS_DECIMALS = 0
+
+/** Decimals of a `mass` item variant: base units are 1e-9 kg. */
+export const ITEM_MASS_DECIMALS = 9
+
+/**
+ * An item quantity in base units as a human decimal string, using the
+ * `decimals` the read returned with it (`2500000000n` at decimals 9 →
+ * `"2.5"` kg; `7n` at decimals 0 → `"7"`). Null when `decimals` is null or
+ * missing, as from an indexer that predates item variants: the scale is
+ * unknown, and guessing would misread a `mass` stack by 1e9.
+ */
+export function formatItemQuantity(
+  quantity: bigint,
+  scale: { decimals?: number | null },
+): string | null {
+  const { decimals } = scale
+  if (decimals === null || decimals === undefined) return null
+  return fromBase(quantity, decimals)
+}
+
 /**
  * Quote (CRED base units) required for `quantity` items at `price` on an item
  * pool. `price` is already in quote base units per item (pre-scaling = 1).
